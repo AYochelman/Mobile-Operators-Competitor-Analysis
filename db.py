@@ -4042,6 +4042,7 @@ AUTO_SCRAPED_RESELLER_IDS = {
     "fb_golan", "fb_golan_packages",
     "fb_cellcom_deals", "fb_neptucom",         # added 2026-11-20
     "fb_deallink",
+    "fb_must_not_miss",                        # added 2026-11-29
 }
 
 

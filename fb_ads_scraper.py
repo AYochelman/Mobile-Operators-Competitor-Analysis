@@ -21,6 +21,7 @@ Advertisers tracked (ADVERTISERS below):
   fb_cellcom_deals       "סלקום מבצעים"                            (Cellcom's lead-gen page, "from" price; added 2026-11-20)
   fb_neptucom            "נפטוקום - Neptucom"                      (Neptucom's own page; roaming bundled in the plan)
   fb_deallink            "דיללינק השוואת מחירים"                   (comparison site; carrier read per ad)
+  fb_must_not_miss       "מבצעים שאסור לפספס"                      (Partner lead-gen page, no GB in the copy; added 2026-11-29)
 
 Offer extraction is regex over the ad text, tolerant of the copy variants these
 pages rotate through:
@@ -158,6 +159,22 @@ ADVERTISERS = [
         "page_name": "דיללינק השוואת מחירים",
         "query": "דיללינק",
     },
+    # --- added 2026-11-29 ---
+    {
+        # A Partner lead-gen page with a generic name: it runs Partner cellular
+        # (Partner Private 5G, a fixed price for a year, no GB in the copy) and
+        # Partner TV+ ads (dropped by _NOT_CELLULAR). The carrier is still read
+        # per ad, so an ad for another carrier is never filed under Partner.
+        # The name is also a common ad headline ("ARBA" outlet ads carry it as
+        # their link title), so only the card's advertiser line counts.
+        "reseller_id": "fb_must_not_miss",
+        "carrier": "partner",
+        "detect_carrier": True,
+        "allow_no_gb": True,
+        "strict_page_match": True,
+        "page_name": "מבצעים שאסור לפספס",
+        "query": "מבצעים שאסור לפספס",
+    },
 ]
 
 _LINES = r"(?:מנויים|קווים|קווי(?:\s*סלולר)?)"   # מנויים / קווים / קווי סלולר
@@ -193,7 +210,7 @@ _NOT_CELLULAR = r"סיבים|טריפל|טלוויזיה|\bTV\b|חשמל|אנר�
 
 # Carrier names for advertisers that sell more than one carrier (detect_carrier).
 _CARRIER_WORDS = [
-    ("pelephone", r"פלאפון"), ("cellcom", r"סלקום"), ("partner", r"פרטנר"),
+    ("pelephone", r"פלאפון"), ("cellcom", r"סלקום"), ("partner", r"פרטנר|Partner|PARTNER"),
     ("hotmobile", r"הוט\s*מובייל|HOT\s*mobile"), ("golan", r"גולן"), ("rami_levy", r"רמי\s*לוי"),
     ("mobile019", r"019"), ("xphone", r"אקספון|XPhone"), ("wecom", r"וי-?קום|We4G|WeCom"),
 ]
@@ -242,15 +259,24 @@ def _render(urls: list[str]) -> dict[str, str]:
     return out
 
 
-def ad_texts_for(body: str, page_name: str) -> list[str]:
+def ad_texts_for(body: str, page_name: str, strict: bool = False) -> list[str]:
     """Split the Ad Library result text into ad cards and return the copy of the
-    cards whose advertiser line is exactly `page_name` (deduplicated)."""
+    cards whose advertiser line is exactly `page_name` (deduplicated).
+    `strict`: the line must be followed by "ממומן" (the card header), so another
+    advertiser's ad that merely uses `page_name` as a headline is not taken."""
     texts, seen = [], set()
     for card in re.split(r"\n(?=פעילה\n)", body):   # "פעילה" opens a card
         lines = [l.strip() for l in card.split("\n")]
         if page_name not in lines:
             continue
-        i = lines.index(page_name)
+        if strict:
+            heads = [j for j, l in enumerate(lines[:-1])
+                     if l == page_name and lines[j + 1] == "ממומן"]
+            if not heads:
+                continue
+            i = heads[0]
+        else:
+            i = lines.index(page_name)
         copy = "\n".join(l for l in lines[i + 1:] if l and l != "​")
         if copy not in seen:
             seen.add(copy)
@@ -308,6 +334,9 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
     gen5 = bool(re.search(r"דור 5|(?<!\d)5G(?![Bb])", t))   # not the "5G" inside "5GB" / "25GB"
     months = _fixed_months(t)
     perks = []
+    m = re.search(r"\bPARTNER\s+([A-Za-z]+)\s+5G\b", t, re.I)   # "PARTNER PRIVATE 5G"
+    if m:
+        perks.append(f"מסלול Partner {m.group(1).capitalize()} 5G")
     if re.search(r"חודש (?:ב)?מתנה", t):
         perks.append("חודש מתנה לכל קו" + (" למגיעים לסניף עם המודעה" if "סניף" in t else ""))
     m = re.search(r"דמי חיבור[^|\n\d]{0,15}" + _NUM, t)
@@ -388,8 +417,10 @@ def _fixed_months(t: str) -> int | None:
     m = re.search(r"למשך\s*(\d)\s*שנים", t)
     if m:
         return 12 * int(m.group(1))
-    if re.search(r"לאחר\s*שנה|קבוע\s*ל-?\s*שנה", t):
+    if re.search(r"לאחר\s*שנה|קבוע\s*ל-?\s*שנה|למשך\s*שנה(?![א-ת])", t):
         return 12
+    if re.search(r"למשך\s*שנתיים|קבוע\s*ל-?\s*שנתיים", t):
+        return 24
     return None
 
 
@@ -449,7 +480,7 @@ def plans_from_body(adv: dict, body: str, url: str) -> list[dict]:
     Same (data_gb, min_lines) seen in several ad variants -> first wins, but
     missing fields (minutes, after-price) are filled from later variants."""
     merged: dict[tuple, dict] = {}
-    for text in ad_texts_for(body, adv["page_name"]):
+    for text in ad_texts_for(body, adv["page_name"], adv.get("strict_page_match", False)):
         carrier = adv["carrier"]
         if adv.get("detect_carrier"):
             carrier = detect_carrier(text)
