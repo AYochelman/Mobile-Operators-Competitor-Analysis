@@ -352,3 +352,59 @@ def test_2026_11_20_ids_are_registered_everywhere():
         assert rid in ADV
         assert rid in db.AUTO_SCRAPED_RESELLER_IDS
         assert rid in notifier.RESELLER_NAMES
+
+
+# --- 2026-11-29: "מבצעים שאסור לפספס" (Partner lead-gen page), copy from the
+# live Ad Library of 2026-11-29 ---
+MUST_NOT_MISS_PRIVATE = """ממומן
+חבילת הסלולר שלכם כבר כאן📦
+הצטרפו ל- PARTNER PRIVATE 5G עכשיו בהצעה שאסור לפספס: רק ב- 39.9 ₪ לחודש למשך שנה!
+הצטרפו עכשיו >>
+Sign Up"""
+MUST_NOT_MISS_TV = """ממומן
+עוברים דירה?
+רגע לפני שמתקשרים למובילים, תעברו לטלוויזיה המנצחת של פרטנר!
+פאודה, הבוזגלוס, תוצרת בית וכל התכנים הכי חמים עכשיו ב  Partner tv+
+החל מ- 59 ₪ לחודש, למשך שנה!
+להצטרפות >>
+Sign Up"""
+# Another advertiser whose link title is the page's name (an outlet ad).
+ARBA_WITH_HEADLINE = """\nפעילה\nARBA אאוטלט ביגוד והנעלה\nממומן
+ב-ARBA OUTLET תמצאו נעלי ספורט וכדורגל לילדים של המותגים המובילים בעולם.
+ARBA4.CO.IL
+מבצעים על נעלי הכדורגל לילדים >>
+מבצעים שאסור לפספס
+לקנייה"""
+
+
+def test_must_not_miss_partner_private_and_tv_ad():
+    assert _rows("fb_must_not_miss", MUST_NOT_MISS_PRIVATE, MUST_NOT_MISS_TV) == [
+        ("partner", NO_GB + " – קו בודד – קמפיין פייסבוק", 39.9, None)]
+    adv = ADV["fb_must_not_miss"]
+    p = f.plans_from_body(adv, _body(adv["page_name"], MUST_NOT_MISS_PRIVATE), "u")[0]
+    assert "מסלול Partner Private 5G" in p["extras"]
+    assert "מחיר קבוע לשנה" in p["extras"]
+    assert "דור 5" in p["extras"]
+    assert "נפח הגלישה לא צוין במודעה" in p["extras"]
+
+
+def test_must_not_miss_takes_only_the_advertiser_line():
+    adv = ADV["fb_must_not_miss"]
+    body = ARBA_WITH_HEADLINE + _body(adv["page_name"], MUST_NOT_MISS_PRIVATE)
+    texts = f.ad_texts_for(body, adv["page_name"], strict=True)
+    assert len(texts) == 1 and "PARTNER PRIVATE 5G" in texts[0]
+    assert len(f.ad_texts_for(body, adv["page_name"])) == 2     # non-strict also takes ARBA
+
+
+def test_latin_partner_name_and_year_wording():
+    assert f.detect_carrier(MUST_NOT_MISS_PRIVATE) == "partner"
+    assert f._fixed_months("רק ב-39.9 ₪ לחודש למשך שנה!") == 12
+    assert f._fixed_months("מחיר קבוע למשך שנתיים") == 24
+
+
+def test_2026_11_29_ids_are_registered_everywhere():
+    import db
+    import notifier
+    assert "fb_must_not_miss" in ADV
+    assert "fb_must_not_miss" in db.AUTO_SCRAPED_RESELLER_IDS
+    assert "fb_must_not_miss" in notifier.RESELLER_NAMES
