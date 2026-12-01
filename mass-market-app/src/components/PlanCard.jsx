@@ -187,6 +187,13 @@ const CHANGE_DOT = {
   removed_plan: 'bg-red-400',
 }
 
+// Resellers titles: a part that starts with Latin but holds Hebrew
+// ("300GB 5G + eSIM ב-29.90 ₪") is read as LTR by <bdi>'s auto direction,
+// so the line opened with the ₪ sign. Any part with Hebrew is laid out RTL
+// instead. Resellers only: ~7,400 global titles ("Airalo Discover ללא הגבלה")
+// match the same pattern and keep their current look.
+const HEBREW_CHAR = /[֐-׿]/
+
 // `tt` (he,en) is threaded in from the component so unit words localize with
 // the UI language; defaults to Hebrew when called without it.
 function formatGB(gb, tt = (he) => he) {
@@ -389,7 +396,7 @@ function PlanCard({ plan, type = 'domestic', changeType, highlighted, trendInfo,
         <h3 className="text-[14px] font-semibold text-moca-dark mb-3 leading-relaxed flex items-center gap-1.5 flex-wrap">
           <span>{
             (plan.plan_name || '').split(' – ').map((part, i) => (
-              <span key={i}>{i > 0 && <span className="text-moca-muted"> - </span>}<bdi>{part}</bdi></span>
+              <span key={i}>{i > 0 && <span className="text-moca-muted"> - </span>}<bdi dir={isReseller && HEBREW_CHAR.test(part) ? 'rtl' : undefined}>{part}</bdi></span>
             ))
           }</span>
           {supports5G && !nameHas5G && !isPriority5G && (
