@@ -3,7 +3,7 @@ import { useSearchParams, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useScrape } from '../hooks/useScrape'
 import { useVisibleCarriers } from '../hooks/useHiddenCarrier'
-import { useDashboardPlans, gbFilterApplies } from '../hooks/useDashboardPlans'
+import { useDashboardPlans, gbFilterApplies, ALSO_LISTED_PREFIX, resellerSourceIds } from '../hooks/useDashboardPlans'
 import { useFeatureFlags } from '../hooks/useFeatureFlags'
 import PlanCard from '../components/PlanCard'
 import BannerMosaic from '../components/moca/BannerMosaic'
@@ -544,12 +544,15 @@ export default function DashboardPage() {
       } else if (t === 'resellers' && plans.resellers.length === 0) {
         const p = await api.getResellerPlans()
         if (id !== loadIdRef.current) return
-        // Tag each plan with its underlying carrier label and reseller name in extras for PlanCard rendering
+        // Tag each plan with its reseller name in extras for PlanCard rendering.
+        // The API folds one offer advertised by several sources into one row
+        // (`also_listed`); those sources get a second bullet.
+        const resellerName = (id) => RESELLERS.find(r => r.id === id)?.label || id
         const enriched = p.map(plan => {
-          const reseller = RESELLERS.find(r => r.id === plan.reseller_id)
-          const resellerLabel = reseller ? reseller.label : plan.reseller_id
-          const tag = `משווק: ${resellerLabel}`
-          return { ...plan, extras: [tag, ...(plan.extras || [])] }
+          const label = resellerName(plan.reseller_id)
+          const also = [...new Set((plan.also_listed || []).map(a => resellerName(a.reseller_id)))].filter(l => l !== label)
+          const tags = [`משווק: ${label}`, ...(also.length ? [`${ALSO_LISTED_PREFIX} ${also.join(' · ')}`] : [])]
+          return { ...plan, extras: [...tags, ...(plan.extras || [])] }
         })
         setPlans(prev => ({ ...prev, resellers: enriched }))
       } else if (t === 'usa' && plans.usa.length === 0) {
@@ -1351,7 +1354,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1">
                     {RESELLERS.map(r => {
-                      const cnt = plans.resellers?.filter(p => p.reseller_id === r.id &&
+                      const cnt = plans.resellers?.filter(p => resellerSourceIds(p).includes(r.id) &&
                         (filters.carrier === 'all' || p.carrier === filters.carrier)).length || 0
                       // With a carrier picked, list only that carrier's resellers.
                       if (filters.carrier !== 'all' && cnt === 0) return null

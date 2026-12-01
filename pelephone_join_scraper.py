@@ -89,10 +89,45 @@ def _parse_extras(body: str) -> tuple[int | None, int | None, list[str]]:
     return minutes, sms, feats
 
 
+def _plan_name(tier_label: str, gb: int, feats: list[str]) -> str:
+    """Price-free plan name, e.g. "400GB 4G – 5 מנויים ומעלה".
+
+    The price used to be part of the name ("4G 400GB ב-20.0 ₪"). That made every
+    price move a removed_plan + new_plan pair instead of a price_change, and the
+    card's auto-direction title opened with the ₪ sign (the name starts with a
+    Latin token, so it rendered LTR). The parts are joined with " – " so PlanCard
+    isolates each one: "400GB 4G" reads LTR, the lines clause reads RTL.
+    """
+    parts = [f"{gb}GB {tier_label}"]
+    for f in feats:
+        m = re.match(r"בצירוף (\d+)\+ מנויים", f)
+        if m:
+            parts.append(f"{m.group(1)} מנויים ומעלה")
+    if "מחיר קבוע" in feats:
+        parts.append("מחיר קבוע")
+    return " – ".join(parts)
+
+
+def _dedupe_names(plans: list[dict]) -> None:
+    """Two blocks with the same tier, GB and conditions but different prices
+    would collide on UNIQUE(reseller_id, carrier, plan_name): only those get the
+    price as a last part ("ב-59.9 ₪")."""
+    counts: dict[str, int] = {}
+    for p in plans:
+        counts[p["plan_name"]] = counts.get(p["plan_name"], 0) + 1
+    for p in plans:
+        if counts[p["plan_name"]] > 1:
+            p["plan_name"] = f"{p['plan_name']} – ב-{p['price']:g} ₪"
+
+
 def scrape() -> list[dict]:
     resp = requests.get(URL, timeout=15, headers={"User-Agent": "Mozilla/5.0 MOCA-reseller-scraper"})
     resp.raise_for_status()
-    text = _strip_html(resp.text)
+    return parse_plans(resp.text)
+
+
+def parse_plans(html: str) -> list[dict]:
+    text = _strip_html(html)
 
     plans = []
     seen = set()
@@ -113,9 +148,8 @@ def scrape() -> list[dict]:
         tail = tail[:cta] if cta >= 0 else tail[:150]
         minutes, sms, feats = _parse_extras(m.group("body") + " " + tail)
 
-        # Friendly plan name
         tier_label = {"4G": "4G", "5G": "5G", "MAX": "5G Max"}.get(tier, tier)
-        plan_name = f"{tier_label} {gb}GB ב-{price} ₪"
+        plan_name = _plan_name(tier_label, gb, feats)
 
         plans.append({
             "reseller_id": RESELLER_ID,
@@ -129,6 +163,7 @@ def scrape() -> list[dict]:
             "source_url": DISPLAY_URL,
             "seen_at": datetime.now().date().isoformat(),
         })
+    _dedupe_names(plans)
     return plans
 
 

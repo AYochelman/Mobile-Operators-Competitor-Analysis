@@ -4191,6 +4191,154 @@ def filter_undominated_reseller_plans(reseller_plans, db_path=None):
     return kept
 
 
+# --- Identical offers from several sources (2026-12-01) ---------------------
+# One carrier offer is often advertised by several sources at once: the
+# carrier's landing page, its own Facebook pages and comparison sites
+# (Pelephone 400GB at 20 ₪ a line for 5+ lines came from 4 sources). The tab
+# showed one card per source. merge_duplicate_reseller_offers folds them into
+# one card per offer; the other sources ride along in `also_listed`.
+
+# Required lines, from the plan NAME first, then a clause in the extras -
+# the Python twin of resellerIsMultiLine (useDashboardPlans.js), but returning
+# the count: 1, N, 'multi' (a bundle with no number) or None (not stated).
+_RL_SINGLE = re.compile(  # קו בודד | מנוי בודד | 1-4 מנויים
+    r"קו בודד|מנוי בודד"
+    r"|\b1\s*-\s*\d+\s*(?:מנויים|קווים)")
+_RL_BUNDLE_WORD = re.compile(  # זוג | טריפל | משפחת | רב-קו | family
+    r"זוג|טריפל|משפחת|רב-?קו|family",
+    re.IGNORECASE)
+_RL_NAMED = re.compile(  # 5 מנויים / 3+ קווים / 2 קווי
+    r"(\d+)\+?\s*(?:מנויים|קווים|קווי)")
+_RL_TWO = re.compile(  # שני קווים | שתי מנויים
+    r"שני קווים|שתי מנויים")
+_RL_EXTRA = re.compile(  # בצירוף|בהצטרפות N מנויים|קווים  /  N מנויים|קווים ומעלה
+    r"(?:בצירוף|בהצטרפות)\s*(\d+)\+?\s*"
+    r"(?:מנויים|קווים)"
+    r"|(\d+)\+?\s*(?:מנויים|קווים)\s*ומעלה")
+_RL_GEN5 = re.compile(r"\b5G\b|דור[ -]?5")   # דור 5
+_RL_GEN4 = re.compile(r"\b4G\b|דור[ -]?4")   # דור 4
+# Extras that describe ONE source (which FB page ran the ad, its lead form):
+# kept on that source's own card, never copied onto a merged card.
+_RL_SOURCE_EXTRA = re.compile(  # מודעת פייסבוק של העמוד | טופס לידים
+    r"מודעת פייסבוק של העמוד"
+    r"|טופס לידים")
+# The bundle line every multi-line source writes first ("25 ₪ למנוי בהצטרפות 4
+# מנויים ומעלה (סה"כ 100 ₪)" / "25 ₪ לקו בהצטרפות 4 קווים ..."): same offer =
+# same line in other words, so a merged card keeps only the primary's.
+_RL_BUNDLE_EXTRA = re.compile(
+    r"\d+(?:\.\d+)?\s*₪\s*(?:למנוי|לקו)\s*"
+    r"בהצטרפות")
+
+
+def _reseller_extras_text(plan):
+    return " | ".join(str(e) for e in (plan.get("extras") or []))
+
+
+def _reseller_min_lines(plan):
+    name = plan.get("plan_name") or ""
+    if _RL_SINGLE.search(name):
+        return 1
+    m = _RL_NAMED.search(name)
+    if m:
+        return int(m.group(1))
+    if _RL_TWO.search(name):
+        return 2
+    if _RL_BUNDLE_WORD.search(name):
+        return "multi"
+    m = _RL_EXTRA.search(_reseller_extras_text(plan))
+    if m:
+        return int(m.group(1) or m.group(2))
+    return None
+
+
+def _reseller_gen(plan):
+    text = (plan.get("plan_name") or "") + " | " + _reseller_extras_text(plan)
+    if _RL_GEN5.search(text):
+        return 5
+    if _RL_GEN4.search(text):
+        return 4
+    return None
+
+
+def _merge_reseller_group(members):
+    """One card for several sources of the same offer.
+
+    The primary is the freshest row (an ended campaign's row ages), then the
+    most complete one (minutes / SMS known). Facts the other sources add are
+    kept: missing minutes / SMS and extras the primary lacks (e.g. "לאחר שנה:
+    69.9 ₪"), minus the per-source lines."""
+    if len(members) == 1:
+        return members[0]
+
+    def rank(m):
+        info = sum(m.get(k) is not None for k in ("minutes", "sms"))
+        return (str(m.get("seen_at") or m.get("scraped_at") or ""), info)
+
+    primary = max(members, key=rank)   # max() keeps the first of equal ranks
+    others = sorted((m for m in members if m is not primary), key=rank, reverse=True)
+    merged = dict(primary)
+    extras = list(primary.get("extras") or [])
+    seen = {str(e) for e in extras}
+    has_bundle = any(_RL_BUNDLE_EXTRA.search(s) for s in seen)
+    for m in others:
+        for e in m.get("extras") or []:
+            s = str(e)
+            if s in seen or _RL_SOURCE_EXTRA.search(s):
+                continue
+            if _RL_BUNDLE_EXTRA.search(s):
+                if has_bundle:
+                    continue
+                has_bundle = True
+            seen.add(s)
+            extras.append(e)
+        for k in ("minutes", "sms"):
+            if merged.get(k) is None and m.get(k) is not None:
+                merged[k] = m[k]
+    merged["extras"] = extras
+    merged["also_listed"] = [
+        {"reseller_id": m.get("reseller_id"), "plan_name": m.get("plan_name"),
+         "source_url": m.get("source_url"), "seen_at": m.get("seen_at")}
+        for m in others
+    ]
+    return merged
+
+
+def merge_duplicate_reseller_offers(plans):
+    """Fold rows that are the same offer into one row per offer.
+
+    Same offer = same underlying carrier, same data_gb, same per-line price and
+    the same required lines (`_reseller_min_lines`; "not stated" only matches
+    "not stated"). Rows naming different network generations (4G vs 5G) stay
+    apart. Rows with no price or no data_gb (unknown volume) are never merged.
+    Order follows the input (the first row of each offer holds its place).
+    """
+    if not plans:
+        return []
+    groups = {}
+    for idx, p in enumerate(plans):
+        price, gb = p.get("price"), p.get("data_gb")
+        if price is None or gb is None:
+            key = ("__solo__", idx)
+        else:
+            key = (p.get("carrier"), round(float(gb), 3), round(float(price), 2),
+                   _reseller_min_lines(p))
+        groups.setdefault(key, []).append(p)
+    out = []
+    for members in groups.values():
+        if len(members) == 1:
+            out.append(members[0])
+            continue
+        gens = {g for g in (_reseller_gen(m) for m in members) if g is not None}
+        if len(gens) <= 1:
+            out.append(_merge_reseller_group(members))
+            continue
+        by_gen = {}
+        for m in members:
+            by_gen.setdefault(_reseller_gen(m), []).append(m)
+        out.extend(_merge_reseller_group(g) for g in by_gen.values())
+    return out
+
+
 def get_reseller_plans(reseller_id=None, carrier=None, db_path=None):
     """Return reseller plans. Filter by reseller_id and/or underlying carrier."""
     conn = _connect(db_path)
