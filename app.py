@@ -37,6 +37,7 @@ from db import init_db, get_plans, get_changes, get_abroad_plans, get_abroad_cha
                get_user_activity_events, prune_user_activity, \
                create_workspace_invite, get_workspace_invite, use_workspace_invite, \
                get_reseller_plans, save_reseller_plans, filter_undominated_reseller_plans, \
+               merge_duplicate_reseller_offers, \
                get_usa_tourist_plans, save_usa_tourist_plans, \
                log_claude_usage, get_claude_usage_recent, get_claude_usage_summary, get_claude_spend, \
                get_active_coupons, get_all_coupons, upsert_coupon, update_coupon, delete_coupon, \
@@ -1137,8 +1138,9 @@ def api_reseller_plans():
     """Plans offered by Israeli authorized resellers (משווקים).
 
     By rule, only plans that are CHEAPER than the carrier's own offering (or have
-    no comparable carrier plan) are returned. Pass ?all=1 to bypass the filter
-    (useful for debugging / admin).
+    no comparable carrier plan) are returned, and the same offer advertised by
+    several sources comes back once, the other sources in `also_listed`.
+    Pass ?all=1 to bypass both (raw rows, useful for debugging / admin).
     """
     reseller = request.args.get("reseller")
     carrier = request.args.get("carrier")
@@ -1146,6 +1148,7 @@ def api_reseller_plans():
     plans = get_reseller_plans(reseller_id=reseller, carrier=carrier, db_path=_db_path())
     if not show_all:
         plans = filter_undominated_reseller_plans(plans, db_path=_db_path())
+        plans = merge_duplicate_reseller_offers(plans)
     return jsonify(_filter_hidden_carrier(plans))
 
 
