@@ -19,7 +19,7 @@ const SR = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip
 
 const money = (n, { cents = true } = {}) => {
   if (n == null || Number.isNaN(n)) return '-'
-  const r = Math.round(n * 100) / 100
+  const r = cents ? Math.round(n * 100) / 100 : Math.round(n)
   if (!cents || Number.isInteger(r)) return `$${r.toLocaleString('en-US')}`
   return `$${r.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
@@ -121,8 +121,8 @@ const CSS = `
 #us-app .dot{width:7px;height:7px;border-radius:50%;background:#7fd99b;box-shadow:0 0 0 3px rgba(127,217,155,.25)}
 #us-app .layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:22px;align-items:start;padding-top:22px;padding-bottom:30px}
 @media(max-width:899px){#us-app .layout{grid-template-columns:1fr;gap:14px;padding-top:14px}}
-#us-app .side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
-@media(max-width:899px){#us-app .side{position:static}}
+#us-app .side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 4px 12px 2px;margin:-2px -4px 0 -2px}
+@media(max-width:899px){#us-app .side{position:static;max-height:none;overflow:visible}}
 #us-app .card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:0 6px 24px rgba(15,27,51,.07)}
 #us-app .q{font-size:12.5px;font-weight:800;color:var(--c1);margin:14px 0 8px;letter-spacing:.2px}
 #us-app .q:first-child{margin-top:0}
@@ -173,6 +173,27 @@ const CSS = `
 #us-app .price-main{font-weight:800;font-size:24px;line-height:1.05}
 #us-app .price-main small{font-size:13px;color:var(--sub);font-weight:700}
 #us-app .price-sub{font-size:12px;color:var(--sub);font-weight:700;margin-top:3px}
+#us-app .dev-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:none;padding:0;font:inherit;font-weight:800;font-size:14px;color:var(--c1);cursor:pointer;text-align:left}
+#us-app .cov-err{font-size:12px;font-weight:700;color:var(--warn);margin-top:6px}
+#us-app .cov-res{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+#us-app .cov-net{font-size:13px;line-height:1.5;color:var(--sub)}
+#us-app .cov-net b{color:var(--ink)}
+#us-app .cov-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#us-app .cov-links .ghost{text-decoration:none;font-size:12.5px;padding:7px 11px}
+#us-app .cov-note{font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:9px}
+#us-app .get:disabled{opacity:.45;cursor:not-allowed}
+#us-app .price-dev{font-size:12px;color:var(--c1);font-weight:800;margin-top:3px;white-space:normal;max-width:200px;margin-left:auto}
+#us-app .price-dev.warn{color:var(--warn)}
+#us-app .field{display:flex;flex-direction:column;gap:4px;margin-top:10px;font-size:12.5px;font-weight:800;color:var(--ink)}
+#us-app .field small{font-weight:600;color:var(--muted);font-size:11.5px}
+#us-app .field input,#us-app .field select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;font-weight:700;color:var(--ink);background:#fff;width:100%}
+#us-app .field input:focus,#us-app .field select:focus{border-color:var(--c1)}
+#us-app .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#us-app .dev-sum{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:14px;box-shadow:0 6px 24px rgba(15,27,51,.07);border-left:4px solid var(--c2)}
+#us-app .dev-sum h2{font-size:15px;font-weight:800;margin-bottom:6px}
+#us-app .dev-sum ul{list-style:none;display:flex;flex-direction:column;gap:5px}
+#us-app .dev-sum li{font-size:13px;line-height:1.5;color:var(--sub);font-weight:600}
+#us-app .dev-sum li b{color:var(--ink)}
 #us-app .price-promo{font-size:12px;color:var(--down);font-weight:800;margin-top:3px}
 #us-app .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 #us-app .tag{font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--line);color:var(--sub);padding:3px 9px;border-radius:999px}
@@ -295,6 +316,35 @@ const cost24Of = (p, lines) => {
   return pl * 24 * lines
 }
 
+/* ── Phone still being paid off ───────────────────────────────────────────
+   The user enters the payments left on a phone they already have, the
+   monthly payment, and (optional) a monthly bill credit tied to that phone.
+   The balance is owed either way: staying spreads it over the months left,
+   leaving usually makes it due at once. What leaving really costs is the
+   promo credits that stop, so that is what moves the 2-year cost. */
+const toNum = (v) => { const n = parseFloat(String(v).replace(/[^0-9.]/g, '')); return Number.isFinite(n) ? n : 0 }
+const parseDevice = (d) => {
+  const n = Math.min(Math.round(toNum(d.months)), 48)
+  const m = toNum(d.payment)
+  if (n <= 0 || m <= 0) return null
+  const c = Math.min(toNum(d.credit), m)
+  return { carrier: d.carrier, n, m, c, balance: n * m, lost: n * c }
+}
+// What the phone adds to plan `p`: stay on the same carrier vs switch away.
+const deviceImpact = (p, dev) => {
+  if (!dev) return null
+  if (dev.carrier && p.carrier === dev.carrier) {
+    const monthly = dev.m - dev.c
+    return { stay: true, monthly, extra24: monthly * Math.min(dev.n, 24) }
+  }
+  return { stay: false, dueNow: dev.balance, lost: dev.lost, extra24: dev.balance }
+}
+const cost24WithDevice = (p, lines, dev) => {
+  const base = cost24Of(p, lines)
+  const imp = deviceImpact(p, dev)
+  return base == null || !imp ? base : base + imp.extra24
+}
+
 export default function UsPlansPage() {
   const [data, setData] = useState(null)
   const [lines, setLines] = useState(() => clampLines(initParam('lines')))
@@ -314,6 +364,8 @@ export default function UsPlansPage() {
   const [showCompare, setShowCompare] = useState(false)
   const [details, setDetails] = useState(null)
   const [highlight, setHighlight] = useState(null)
+  const [device, setDevice] = useState({ carrier: '', months: '', payment: '', credit: '' })
+  const dev = useMemo(() => parseDevice(device), [device])
   const sid = useMemo(() => Math.random().toString(36).slice(2, 12), [])
   const acq = useMemo(() => {
     let ref = ''
@@ -419,12 +471,12 @@ export default function UsPlansPage() {
       .map(({ g, p }) => ({ g, p: passes(p) ? p : g.rows.find(passes) }))
     const key = {
       monthly: ({ p }) => perLine(p, lines),
-      cost24: ({ p }) => cost24Of(p, lines),
+      cost24: ({ p }) => cost24WithDevice(p, lines, dev),
       data: ({ p }) => -(p.unlimited ? 1e9 : p.data_gb || 0),
       ppgb: ({ p }) => ppgbOf(p, lines) ?? 1e9,
     }[sort]
     return items.sort((a, b) => (key(a) ?? 1e9) - (key(b) ?? 1e9) || (perLine(a.p, lines) ?? 1e9) - (perLine(b.p, lines) ?? 1e9))
-  }, [groups, pickRow, passes, sort, lines])
+  }, [groups, pickRow, passes, sort, lines, dev])
 
   const topPicks = useMemo(() => {
     const all = visible.map((v) => v.p)
@@ -548,6 +600,9 @@ export default function UsPlansPage() {
               {activeFilters > 0 && <button className="reset" onClick={resetFilters}>Clear all filters</button>}
             </div>
           </div>
+          <CoverageCard carriers={data?.carriers || []} carriersById={carriersById}
+            onNetwork={(n) => { setNetwork(n); setFiltersOpen(true); document.getElementById('plans')?.focus() }} />
+          <DeviceCard device={device} setDevice={setDevice} dev={dev} carriers={data?.carriers || []} />
         </aside>
 
         <main id="plans" tabIndex={-1}>
@@ -570,6 +625,7 @@ export default function UsPlansPage() {
                   ))}
                 </div>
               )}
+              {dev && <DeviceSummary dev={dev} carrier={carriersById[dev.carrier]} />}
               <div className="list-head">
                 <span className="count" role="status" aria-live="polite">{visible.length} {visible.length === 1 ? 'plan' : 'plans'} for {lines} {lines === 1 ? 'line' : 'lines'}</span>
                 <label>
@@ -583,7 +639,7 @@ export default function UsPlansPage() {
                 <div className="card empty">No plan matches all of these filters. <button className="reset" onClick={resetFilters}>Clear filters</button></div>
               )}
               {visible.map(({ g, p }) => (
-                <PlanRow key={g.key} g={g} p={p} carrier={carriersById[p.carrier]} lines={lines}
+                <PlanRow key={g.key} g={g} p={p} carrier={carriersById[p.carrier]} lines={lines} dev={dev}
                   selected={compare.includes(p.id)} highlighted={highlight === p.id}
                   onTerm={(id) => setTermPick((t) => ({ ...t, [g.key]: id }))}
                   onCompare={() => toggleCompare(p.id)} compareFull={compare.length >= 3}
@@ -591,7 +647,8 @@ export default function UsPlansPage() {
               ))}
               <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10, lineHeight: 1.6 }}>
                 Prices are per line per month with AutoPay where offered, before taxes and fees unless marked "Taxes included".
-                Device payments, activation fees and limited-time promos are not included.
+                {dev ? 'The 2-year cost includes the phone you are paying off (see above). ' : 'Device payments, activation fees and limited-time promos are not included. '}
+                {dev ? 'Activation fees and limited-time promos are not included.' : ''}
               </p>
             </>
           )}
@@ -629,7 +686,7 @@ export default function UsPlansPage() {
         </div>
       )}
       {showCompare && compareRows.length > 0 && (
-        <CompareModal rows={compareRows} carriersById={carriersById} lines={lines} onClose={() => setShowCompare(false)} />
+        <CompareModal rows={compareRows} carriersById={carriersById} lines={lines} dev={dev} onClose={() => setShowCompare(false)} />
       )}
       {details && (
         <DetailsModal p={details} carrier={carriersById[details.carrier]} lines={lines} networks={data?.networks || {}}
@@ -639,7 +696,164 @@ export default function UsPlansPage() {
   )
 }
 
-function PriceBlock({ p, lines }) {
+/* ── Coverage check by ZIP + carrier ──────────────────────────────────────
+   We hold no coverage data of our own yet: no official API answers "does
+   carrier X cover ZIP Y", and the carriers' maps take no ZIP in the URL
+   (tested 2026-12-03). So the check names the network the carrier runs on,
+   links the official maps and the FCC National Broadband Map, copies the ZIP
+   for pasting, and can narrow the plan list to that network. */
+const NETWORK_MAPS = {
+  verizon: { name: 'Verizon', url: 'https://www.verizon.com/coverage-map/' },
+  att: { name: 'AT&T', url: 'https://www.att.com/maps/wireless-coverage.html' },
+  tmobile: { name: 'T-Mobile', url: 'https://www.t-mobile.com/coverage/coverage-map' },
+}
+const FCC_MAP = 'https://broadbandmap.fcc.gov/home'
+const networksFor = (carrier) => {
+  if (!carrier) return ['verizon', 'att', 'tmobile']
+  if (carrier.network === 'boost') return ['att']
+  return NETWORK_MAPS[carrier.network] ? [carrier.network] : ['verizon', 'att', 'tmobile']
+}
+
+function CoverageCard({ carriers, carriersById, onNetwork }) {
+  const [open, setOpen] = useState(false)
+  const [zip, setZip] = useState('')
+  const [cid, setCid] = useState('')
+  const [result, setResult] = useState(null)
+  const [copied, setCopied] = useState(false)
+  const valid = /^\d{5}$/.test(zip)
+  const check = (e) => {
+    e.preventDefault()
+    if (!valid) return
+    setResult({ zip, carrier: carriersById[cid] || null })
+    setCopied(false)
+  }
+  const copyZip = async () => {
+    try { await navigator.clipboard.writeText(result.zip); setCopied(true) } catch { setCopied(false) }
+  }
+  const c = result?.carrier
+  const nets = result ? networksFor(c) : []
+  return (
+    <div className="card">
+      <button className="dev-toggle" aria-expanded={open} aria-controls="cov-panel" onClick={() => setOpen((v) => !v)}>
+        <span>Check coverage at your ZIP</span><span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <form id="cov-panel" onSubmit={check} noValidate>
+          <div className="row2">
+            <label className="field">ZIP code
+              <input inputMode="numeric" autoComplete="postal-code" maxLength={5} placeholder="e.g. 10001" value={zip}
+                aria-invalid={zip.length > 0 && !valid}
+                onChange={(e) => { setZip(e.target.value.replace(/\D/g, '').slice(0, 5)); setResult(null) }} />
+            </label>
+            <label className="field">Carrier
+              <select value={cid} onChange={(e) => { setCid(e.target.value); setResult(null) }}>
+                <option value="">All networks</option>
+                {carriers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {zip.length > 0 && !valid && <p className="cov-err">Enter a 5-digit ZIP code.</p>}
+          <button className="get" type="submit" disabled={!valid} style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}>Check coverage</button>
+          {result && (
+            <div className="cov-res" role="status">
+              <p className="cov-net">
+                {!c && <>Every carrier here runs on one of three networks. Check them for ZIP <b>{result.zip}</b>:</>}
+                {c && c.network === 'multi' && <><b>{c.name}</b> lets you pick between networks. Check each one for ZIP <b>{result.zip}</b>:</>}
+                {c && c.network === 'boost' && <><b>{c.name}</b> runs its own network and roams on AT&amp;T. Check AT&amp;T for ZIP <b>{result.zip}</b>, then confirm on Boost&apos;s site:</>}
+                {c && NETWORK_MAPS[c.network] && <><b>{c.name}</b> runs on the <b>{NETWORK_MAPS[c.network].name}</b> network, so its coverage follows the {NETWORK_MAPS[c.network].name} map for ZIP <b>{result.zip}</b>:</>}
+              </p>
+              <div className="cov-links">
+                {nets.map((n) => (
+                  <a key={n} className="ghost" href={NETWORK_MAPS[n].url} target="_blank" rel="noopener noreferrer nofollow">
+                    {NETWORK_MAPS[n].name} map <span aria-hidden="true">↗</span><span style={SR}>(opens in a new tab)</span>
+                  </a>
+                ))}
+                <a className="ghost" href={FCC_MAP} target="_blank" rel="noopener noreferrer nofollow">
+                  FCC map (all carriers) <span aria-hidden="true">↗</span><span style={SR}>(opens in a new tab)</span>
+                </a>
+              </div>
+              <div className="cov-links">
+                <button type="button" className="ghost" onClick={copyZip}>{copied ? '✓ ZIP copied' : `Copy ZIP ${result.zip}`}</button>
+                {nets.length === 1 && (
+                  <button type="button" className="ghost" onClick={() => onNetwork(nets[0])}>Show {NETWORK_MAPS[nets[0]].name}-network plans</button>
+                )}
+              </div>
+              <p className="cov-note">
+                The maps don&apos;t take a ZIP in the link, so paste it into their search box.
+                {c && c.kind !== 'major' ? ' Prepaid and MVNO lines use the same towers, but may not get every 5G band and can be slowed first when a tower is busy.' : ''}
+              </p>
+            </div>
+          )}
+        </form>
+      )}
+    </div>
+  )
+}
+
+function DeviceCard({ device, setDevice, dev, carriers }) {
+  const [open, setOpen] = useState(false)
+  const set = (k) => (e) => setDevice((d) => ({ ...d, [k]: e.target.value }))
+  const clear = () => setDevice({ carrier: '', months: '', payment: '', credit: '' })
+  return (
+    <div className="card">
+      <button className="dev-toggle" aria-expanded={open} aria-controls="dev-panel" onClick={() => setOpen((v) => !v)}>
+        <span>Still paying off a phone?{dev ? ' ✓' : ''}</span><span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div id="dev-panel">
+          <p style={{ fontSize: 12.5, color: 'var(--sub)', lineHeight: 1.5, marginTop: 10 }}>
+            Add the payments left on the phone you have now, and every plan shows what staying or switching costs you.
+          </p>
+          <label className="field">Your carrier now
+            <select value={device.carrier} onChange={set('carrier')}>
+              <option value="">Another carrier</option>
+              {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <div className="row2">
+            <label className="field">Payments left
+              <input type="number" inputMode="numeric" min="1" max="48" step="1" placeholder="e.g. 14" value={device.months} onChange={set('months')} />
+            </label>
+            <label className="field">Each payment ($)
+              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="e.g. 27.78" value={device.payment} onChange={set('payment')} />
+            </label>
+          </div>
+          <label className="field">Monthly bill credit on that phone ($)
+            <small>Optional. A promo credit (often on &quot;free phone&quot; deals) that stops if you leave.</small>
+            <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={device.credit} onChange={set('credit')} />
+          </label>
+          {dev && (
+            <p style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--c1)', marginTop: 10 }} role="status">
+              Balance left: {money(dev.balance)}
+            </p>
+          )}
+          {(device.months || device.payment || device.credit || device.carrier) && (
+            <button className="reset" onClick={clear}>Clear phone details</button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DeviceSummary({ dev, carrier }) {
+  const name = carrier?.name
+  return (
+    <section className="dev-sum" aria-labelledby="dev-sum-h">
+      <h2 id="dev-sum-h">Your phone: {money(dev.balance)} left ({dev.n} × {money(dev.m)})</h2>
+      <ul>
+        {name && (
+          <li><b>Staying with {name}:</b> keep paying {money(dev.m - dev.c)}/mo for {dev.n} more {dev.n === 1 ? 'month' : 'months'}{dev.c > 0 ? ` (after the ${money(dev.c)} credit)` : ''}.</li>
+        )}
+        <li><b>Switching{name ? ` from ${name}` : ''}:</b> the {money(dev.balance)} balance usually becomes due at once{dev.lost > 0 ? `, and ${money(dev.lost)} of remaining bill credits stop` : ''}. You owe the balance either way, so the 2-year costs below add it to every plan.</li>
+        <li>The phone has to be paid off and unlocked before it works on another carrier. Some carriers pay off your old phone when you switch; check their current offer.</li>
+      </ul>
+    </section>
+  )
+}
+
+function PriceBlock({ p, lines, dev }) {
+  const imp = deviceImpact(p, dev)
   const pl = perLine(p, lines)
   if (pl == null) {
     const one = perLine(p, 1)
@@ -660,11 +874,17 @@ function PriceBlock({ p, lines }) {
       {p.intro_price != null && p.regular_price != null && p.intro_months && (
         <div className="price-promo">Then {money(p.regular_price)}/mo after {p.intro_months} mo</div>
       )}
+      {imp?.stay && (
+        <div className="price-dev">+ {money(imp.monthly)}/mo phone, {dev.n} mo left</div>
+      )}
+      {imp && !imp.stay && (
+        <div className="price-dev warn">+ {money(imp.dueNow)} phone balance due{imp.lost > 0 ? `, ${money(imp.lost)} credits lost` : ''}</div>
+      )}
     </div>
   )
 }
 
-function PlanRow({ g, p, carrier, lines, selected, highlighted, onTerm, onCompare, compareFull, onDetails, onClickOut }) {
+function PlanRow({ g, p, carrier, lines, dev, selected, highlighted, onTerm, onCompare, compareFull, onDetails, onClickOut }) {
   const priceChange = p.last_change?.type === 'price_change'
   return (
     <article id={`plan-${p.id}`} className={`plan${selected || highlighted ? ' sel' : ''}`} aria-label={`${carrier?.name || p.carrier} ${p.plan_name}`}>
@@ -681,9 +901,9 @@ function PlanRow({ g, p, carrier, lines, selected, highlighted, onTerm, onCompar
           <div className="spec"><span>Data</span><b>{dataLabel(p)}</b></div>
           <div className="spec"><span>Priority</span><b title={priorityLabel(p)}>{priorityLabel(p)}</b></div>
           <div className="spec"><span>Hotspot</span><b title={hotspotLabel(p.hotspot_gb, p.hotspot_note)}>{hotspotLabel(p.hotspot_gb)}</b></div>
-          <div className="spec"><span>2-yr cost</span><b>{money(cost24Of(p, lines), { cents: false })}</b></div>
+          <div className="spec"><span>{dev ? '2-yr + phone' : '2-yr cost'}</span><b>{money(cost24WithDevice(p, lines, dev), { cents: false })}</b></div>
         </div>
-        <PriceBlock p={p} lines={lines} />
+        <PriceBlock p={p} lines={lines} dev={dev} />
       </div>
       {g.rows.length > 1 && (
         <div className="terms" role="group" aria-label="Billing term">
@@ -765,17 +985,21 @@ function DetailsModal({ p, carrier, lines, networks, onClose, onClickOut }) {
   )
 }
 
-function CompareModal({ rows, carriersById, lines, onClose }) {
+function CompareModal({ rows, carriersById, lines, dev, onClose }) {
   const vals = {
     price: rows.map((p) => perLine(p, lines)),
     total: rows.map((p) => (perLine(p, lines) == null ? null : perLine(p, lines) * lines)),
-    c24: rows.map((p) => cost24Of(p, lines)),
+    c24: rows.map((p) => cost24WithDevice(p, lines, dev)),
   }
   const best = (arr) => { const v = arr.filter((x) => x != null); return v.length ? Math.min(...v) : null }
   const R = [
     ['Price / line', (p, i) => money(vals.price[i]), (i) => vals.price[i] != null && vals.price[i] === best(vals.price)],
     [`Total for ${lines} ${lines === 1 ? 'line' : 'lines'}`, (p, i) => money(vals.total[i]), (i) => vals.total[i] != null && vals.total[i] === best(vals.total)],
-    ['2-year cost', (p, i) => money(vals.c24[i], { cents: false }), (i) => vals.c24[i] != null && vals.c24[i] === best(vals.c24)],
+    [dev ? '2-year cost incl. phone' : '2-year cost', (p, i) => money(vals.c24[i], { cents: false }), (i) => vals.c24[i] != null && vals.c24[i] === best(vals.c24)],
+    ...(dev ? [['Your phone', (p) => {
+      const imp = deviceImpact(p, dev)
+      return imp.stay ? `Keep paying ${money(imp.monthly)}/mo` : `${money(imp.dueNow)} due now${imp.lost > 0 ? `, ${money(imp.lost)} credits lost` : ''}`
+    }]] : []),
     ['Network', (p) => (p.network === 'multi' ? 'Choice' : { verizon: 'Verizon', att: 'AT&T', tmobile: 'T-Mobile', boost: 'Boost' }[p.network] || p.network)],
     ['Type', (p) => (p.plan_type === 'postpaid' ? 'Postpaid' : 'Prepaid')],
     ['Data', (p) => dataLabel(p)],
