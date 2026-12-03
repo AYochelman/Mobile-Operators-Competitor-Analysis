@@ -70,3 +70,6 @@ twa/node_modules/
 /data/forecast_readiness*.json*
 # listings collected by shopify_catalog.collect() (rebuilt twice a day)
 data/shopify_cache/
+
+# US coverage build cache (FCC + Census downloads, scripts/build_us_coverage.py)
+data/us_coverage_cache/

@@ -180,6 +180,19 @@ const CSS = `
 #us-app .cov-net b{color:var(--ink)}
 #us-app .cov-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 #us-app .cov-links .ghost{text-decoration:none;font-size:12.5px;padding:7px 11px}
+#us-app .cov-nets{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+#us-app .cov-row{border:1.5px solid var(--line);border-radius:12px;padding:9px 11px}
+#us-app .cov-row.best{border-color:var(--down)}
+#us-app .cov-row-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;font-size:13.5px}
+#us-app .cov-vd{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--sub)}
+#us-app .cov-vd.ok{background:#eaf4e6;border-color:#bcd9b3;color:var(--down)}
+#us-app .cov-vd.mid{background:#fdf3e4;border-color:#f0d3a6;color:#8a5a12}
+#us-app .cov-vd.low{background:#fbece7;border-color:#efc2b5;color:var(--warn)}
+#us-app .cov-vd.best{background:var(--down);border-color:var(--down);color:#fff}
+#us-app .cov-bar{display:grid;grid-template-columns:52px minmax(0,1fr) 38px;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--sub);margin-top:3px}
+#us-app .cov-track{height:8px;border-radius:999px;background:var(--cream);overflow:hidden}
+#us-app .cov-track span{display:block;height:100%;background:var(--c1);border-radius:999px}
+#us-app .cov-bar-v{text-align:right;color:var(--ink);font-weight:800}
 #us-app .cov-note{font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:9px}
 #us-app .get:disabled{opacity:.45;cursor:not-allowed}
 #us-app .price-dev{font-size:12px;color:var(--c1);font-weight:800;margin-top:3px;white-space:normal;max-width:200px;margin-left:auto}
@@ -697,11 +710,13 @@ export default function UsPlansPage() {
 }
 
 /* ── Coverage check by ZIP + carrier ──────────────────────────────────────
-   We hold no coverage data of our own yet: no official API answers "does
-   carrier X cover ZIP Y", and the carriers' maps take no ZIP in the URL
-   (tested 2026-12-03). So the check names the network the carrier runs on,
-   links the official maps and the FCC National Broadband Map, copies the ZIP
-   for pasting, and can narrow the plan list to that network. */
+   POST /api/us/coverage returns, per network, the % of the ZIP area with 4G LTE
+   and 5G coverage, from the FCC National Broadband Map (the carriers' own
+   modelled outdoor coverage, rolled up to Census ZIP areas offline by
+   scripts/build_us_coverage.py). An MVNO / prepaid brand inherits its host
+   network's figure. When there is no figure (PO-box ZIP, data not built yet,
+   API down) the card still names the network and links the official maps,
+   which take no ZIP in the URL (tested 2026-12-03), so the ZIP can be copied. */
 const NETWORK_MAPS = {
   verizon: { name: 'Verizon', url: 'https://www.verizon.com/coverage-map/' },
   att: { name: 'AT&T', url: 'https://www.att.com/maps/wireless-coverage.html' },
@@ -713,6 +728,23 @@ const networksFor = (carrier) => {
   if (carrier.network === 'boost') return ['att']
   return NETWORK_MAPS[carrier.network] ? [carrier.network] : ['verizon', 'att', 'tmobile']
 }
+const verdict = (pct) => {
+  if (pct == null) return null
+  if (pct >= 90) return { label: 'Strong', cls: 'ok' }
+  if (pct >= 60) return { label: 'Good', cls: 'ok' }
+  if (pct >= 25) return { label: 'Patchy', cls: 'mid' }
+  return { label: 'Limited', cls: 'low' }
+}
+
+function CovBar({ label, pct }) {
+  return (
+    <div className="cov-bar">
+      <span className="cov-bar-l">{label}</span>
+      <span className="cov-track" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} /></span>
+      <span className="cov-bar-v">{pct == null ? '-' : `${pct}%`}</span>
+    </div>
+  )
+}
 
 function CoverageCard({ carriers, carriersById, onNetwork }) {
   const [open, setOpen] = useState(false)
@@ -720,18 +752,34 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
   const [cid, setCid] = useState('')
   const [result, setResult] = useState(null)
   const [copied, setCopied] = useState(false)
+  const reqId = useRef(0)
   const valid = /^\d{5}$/.test(zip)
-  const check = (e) => {
+  const check = async (e) => {
     e.preventDefault()
     if (!valid) return
-    setResult({ zip, carrier: carriersById[cid] || null })
+    const id = ++reqId.current
+    const base = { zip, carrier: carriersById[cid] || null }
+    setResult({ ...base, loading: true })
     setCopied(false)
+    let cov = null, reason = 'error'
+    try {
+      const r = await api.getUsCoverage(zip)
+      if (r.ok) cov = r.data
+      else reason = r.data?.reason || 'error'
+    } catch { /* network error: links only */ }
+    if (id === reqId.current) setResult({ ...base, cov, reason })
   }
   const copyZip = async () => {
     try { await navigator.clipboard.writeText(result.zip); setCopied(true) } catch { setCopied(false) }
   }
   const c = result?.carrier
   const nets = result ? networksFor(c) : []
+  const cov = result?.cov
+  // "Best here" = highest 4G share, 5G breaks a tie; a full tie marks nobody.
+  const score = (n) => (cov?.networks[n]?.['4g'] ?? -1) * 1000 + (cov?.networks[n]?.['5g'] ?? -1)
+  const ranked = cov && nets.length > 1 ? [...nets].sort((a, b) => score(b) - score(a)) : []
+  const best = ranked.length > 1 && score(ranked[0]) > score(ranked[1]) ? ranked[0] : null
+  const showNet = nets.length === 1 ? nets[0] : best
   return (
     <div className="card">
       <button className="dev-toggle" aria-expanded={open} aria-controls="cov-panel" onClick={() => setOpen((v) => !v)}>
@@ -753,15 +801,48 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
             </label>
           </div>
           {zip.length > 0 && !valid && <p className="cov-err">Enter a 5-digit ZIP code.</p>}
-          <button className="get" type="submit" disabled={!valid} style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}>Check coverage</button>
-          {result && (
+          <button className="get" type="submit" disabled={!valid || result?.loading} style={{ marginTop: 10, width: '100%', justifyContent: 'center' }}>
+            {result?.loading ? 'Checking...' : 'Check coverage'}
+          </button>
+          {result && !result.loading && (
             <div className="cov-res" role="status">
               <p className="cov-net">
-                {!c && <>Every carrier here runs on one of three networks. Check them for ZIP <b>{result.zip}</b>:</>}
-                {c && c.network === 'multi' && <><b>{c.name}</b> lets you pick between networks. Check each one for ZIP <b>{result.zip}</b>:</>}
-                {c && c.network === 'boost' && <><b>{c.name}</b> runs its own network and roams on AT&amp;T. Check AT&amp;T for ZIP <b>{result.zip}</b>, then confirm on Boost&apos;s site:</>}
-                {c && NETWORK_MAPS[c.network] && <><b>{c.name}</b> runs on the <b>{NETWORK_MAPS[c.network].name}</b> network, so its coverage follows the {NETWORK_MAPS[c.network].name} map for ZIP <b>{result.zip}</b>:</>}
+                {!c && <>Coverage in ZIP <b>{result.zip}</b> on the three networks every carrier here uses:</>}
+                {c && c.network === 'multi' && <><b>{c.name}</b> lets you pick between networks. ZIP <b>{result.zip}</b>:</>}
+                {c && c.network === 'boost' && <><b>{c.name}</b> runs its own network and roams on AT&amp;T. AT&amp;T in ZIP <b>{result.zip}</b>, then confirm on Boost&apos;s site:</>}
+                {c && NETWORK_MAPS[c.network] && <><b>{c.name}</b> runs on the <b>{NETWORK_MAPS[c.network].name}</b> network. Coverage in ZIP <b>{result.zip}</b>:</>}
               </p>
+              {cov && (
+                <div className="cov-nets">
+                  {nets.map((n) => {
+                    const v = cov.networks[n] || {}
+                    const vd = verdict(v['4g'])
+                    return (
+                      <div key={n} className={`cov-row${n === best ? ' best' : ''}`}>
+                        <div className="cov-row-h">
+                          <b>{NETWORK_MAPS[n].name}</b>
+                          {vd && <span className={`cov-vd ${vd.cls}`}>{vd.label}</span>}
+                          {n === best && <span className="cov-vd best">Best here</span>}
+                        </div>
+                        <CovBar label="4G LTE" pct={v['4g']} />
+                        <CovBar label="5G" pct={v['5g']} />
+                      </div>
+                    )
+                  })}
+                  <p className="cov-note">
+                    % of the ZIP area with outdoor coverage, from the carriers&apos; own maps filed with the FCC
+                    {cov.as_of ? ` (data as of ${fmtDate(cov.as_of)})` : ''}. Indoors and in buildings the signal can be weaker.
+                    {c && c.kind !== 'major' ? ' Prepaid and MVNO lines use the same towers, but may not get every 5G band and can be slowed first when a tower is busy.' : ''}
+                  </p>
+                </div>
+              )}
+              {!cov && (
+                <p className="cov-note">
+                  {result.reason === 'no_zip_area'
+                    ? 'We have no coverage figures for this ZIP (PO-box and some business ZIPs have no mapped area). Check the official maps below.'
+                    : 'Coverage figures are not available right now. Check the official maps below.'}
+                </p>
+              )}
               <div className="cov-links">
                 {nets.map((n) => (
                   <a key={n} className="ghost" href={NETWORK_MAPS[n].url} target="_blank" rel="noopener noreferrer nofollow">
@@ -769,19 +850,16 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
                   </a>
                 ))}
                 <a className="ghost" href={FCC_MAP} target="_blank" rel="noopener noreferrer nofollow">
-                  FCC map (all carriers) <span aria-hidden="true">↗</span><span style={SR}>(opens in a new tab)</span>
+                  FCC map <span aria-hidden="true">↗</span><span style={SR}>(opens in a new tab)</span>
                 </a>
               </div>
               <div className="cov-links">
                 <button type="button" className="ghost" onClick={copyZip}>{copied ? '✓ ZIP copied' : `Copy ZIP ${result.zip}`}</button>
-                {nets.length === 1 && (
-                  <button type="button" className="ghost" onClick={() => onNetwork(nets[0])}>Show {NETWORK_MAPS[nets[0]].name}-network plans</button>
+                {showNet && (
+                  <button type="button" className="ghost" onClick={() => onNetwork(showNet)}>Show {NETWORK_MAPS[showNet].name}-network plans</button>
                 )}
               </div>
-              <p className="cov-note">
-                The maps don&apos;t take a ZIP in the link, so paste it into their search box.
-                {c && c.kind !== 'major' ? ' Prepaid and MVNO lines use the same towers, but may not get every 5G band and can be slowed first when a tower is busy.' : ''}
-              </p>
+              {!cov && <p className="cov-note">The maps don&apos;t take a ZIP in the link, so paste it into their search box.</p>}
             </div>
           )}
         </form>

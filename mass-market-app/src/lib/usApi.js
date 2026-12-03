@@ -10,6 +10,15 @@ export const usApi = {
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return res.json()
   },
+  // Coverage by ZIP (FCC data). POST so the ZIP stays out of URLs and logs.
+  // Resolves to { ok, status, data } so a 404 (no ZIP area / no data yet) is
+  // a normal answer, not an exception.
+  getUsCoverage: async (zip) => {
+    const res = await fetch(`${API_BASE}/api/us/coverage`, { method: 'POST', headers: HEADERS, body: JSON.stringify({ zip }) })
+    let data = null
+    try { data = await res.json() } catch { /* empty body */ }
+    return { ok: res.ok, status: res.status, data }
+  },
   // Anonymous traffic beacon (page_view / lines_pick / carrier_click). Fire-and-forget.
   trackUs: (payload) =>
     fetch(`${API_BASE}/api/us/event`, {

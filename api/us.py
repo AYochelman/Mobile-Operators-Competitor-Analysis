@@ -7,6 +7,7 @@ the other blueprints: app.py names are reached as `core.<name>`.
 import app as core  # noqa: E402  (the monolith; imported at its bottom)
 from flask import Blueprint, jsonify, request
 
+import us_coverage
 import us_plans
 
 bp = Blueprint("us", __name__)
@@ -38,3 +39,21 @@ def api_us_event():
         db_path=core._db_path(),
     )
     return (jsonify({"ok": True}), 200) if ok else (jsonify({"ok": False}), 400)
+
+
+@bp.route("/api/us/coverage", methods=["POST"])
+@core.limiter.limit("60 per minute")
+def api_us_coverage():
+    """% of a ZIP area with 4G / 5G coverage per network (FCC National Broadband
+    Map, built offline by scripts/build_us_coverage.py). POST so the ZIP never
+    lands in an access-log URL; it is not stored. 404 = no ZIP area, or no data
+    built yet (the page then falls back to the official map links)."""
+    body = request.get_json(silent=True) or {}
+    try:
+        row = us_coverage.lookup(body.get("zip"))
+    except ValueError:
+        return jsonify({"error": "zip must be 5 digits"}), 400
+    if row is None:
+        reason = "no_zip_area" if us_coverage.available() else "no_data"
+        return jsonify({"error": "not_found", "reason": reason}), 404
+    return jsonify(row)
