@@ -1,6 +1,7 @@
 # Ignore local Claude state (settings, launch config) but TRACK the project skills
 .claude/*
 !.claude/skills/
+!.claude/agents/
 .superpowers/
 design-handoff/
 data/*.db
@@ -70,3 +71,11 @@ twa/node_modules/
 /data/forecast_readiness*.json*
 # listings collected by shopify_catalog.collect() (rebuilt twice a day)
 data/shopify_cache/
+
+# Agent team: private outputs (provider mail, finance, reports)
+ops/providers/*
+ops/finance/*
+ops/reports/*
+!ops/providers/.gitkeep
+!ops/reports/.gitkeep
+ops/sales/*
