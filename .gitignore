@@ -79,3 +79,4 @@ ops/reports/*
 !ops/providers/.gitkeep
 !ops/reports/.gitkeep
 ops/sales/*
+ops/board.md
