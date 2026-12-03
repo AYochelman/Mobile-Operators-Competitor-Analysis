@@ -1,6 +1,7 @@
 # Ignore local Claude state (settings, launch config) but TRACK the project skills
 .claude/*
 !.claude/skills/
+!.claude/agents/
 .superpowers/
 design-handoff/
 data/*.db
@@ -73,3 +74,12 @@ data/shopify_cache/
 
 # US coverage build cache (FCC + Census downloads, scripts/build_us_coverage.py)
 data/us_coverage_cache/
+
+# Agent team: private outputs (provider mail, finance, reports)
+ops/providers/*
+ops/finance/*
+ops/reports/*
+!ops/providers/.gitkeep
+!ops/reports/.gitkeep
+ops/sales/*
+ops/board.md
