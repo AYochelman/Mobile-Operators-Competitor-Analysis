@@ -143,6 +143,7 @@ PERSONAL_RETENTION = {
     # table: (timestamp column, config knob, default days, extra WHERE)
     "esim_events":      ("created_at", "analytics_retention_days", 395, ""),
     "mobile_events":    ("created_at", "analytics_retention_days", 395, ""),
+    "us_events":        ("created_at", "analytics_retention_days", 395, ""),  # usplancompare.com privacy policy: 13 months
     "guest_events":     ("created_at", "analytics_retention_days", 395, ""),
     "affiliate_clicks": ("clicked_at", "analytics_retention_days", 395, ""),
     "user_activity":    ("created_at", "activity_retention_days", 180, ""),

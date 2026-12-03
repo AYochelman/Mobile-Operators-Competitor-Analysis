@@ -77,6 +77,7 @@ https://esim.mocaintel.com/*  /esim.html  200
 /setup                 /index.html  200
 /ski                   /index.html  200
 /social                /index.html  200
+/us-plans              /index.html  200
 /usa                   /index.html  200
 /usage                 /index.html  200
 /workspace/*           /index.html  200

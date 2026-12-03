@@ -13,6 +13,7 @@ import LandingPage from './pages/LandingPage'
 import OfflineBanner from './components/OfflineBanner'
 import GlobalSearch from './components/GlobalSearch'
 import Spinner from './components/ui/Spinner'
+import { US_HOSTS } from './data/usSiteOrigin'
 
 // Lazy-loaded pages (split into separate chunks)
 // DashboardPage is the heaviest single page (1500+ lines, pulls in PlanCard,
@@ -56,6 +57,7 @@ const HotelsAdminPage       = lazy(() => import('./pages/HotelsAdminPage'))
 const EsimComparePage       = lazy(() => import('./pages/EsimComparePage'))
 // Public B2C domestic-plans comparison page (free, no auth) — sibling of "/".
 const MobileComparePage     = lazy(() => import('./pages/MobileComparePage'))
+const UsPlansPage           = lazy(() => import('./pages/UsPlansPage'))
 const EsimAnalyticsPage     = lazy(() => import('./pages/EsimAnalyticsPage'))
 const ProviderDealsPage     = lazy(() => import('./pages/ProviderDealsPage'))
 const SetupWizardPage       = lazy(() => import('./pages/SetupWizardPage'))
@@ -202,7 +204,32 @@ function MobileGate() {
 const IS_MOBILE_HOST = MOBILE_B2C_LIVE && typeof window !== 'undefined' &&
   (window.location.hostname === 'mobile.mocaintel.com' || window.location.hostname.startsWith('mobile.'))
 
+// ── Public US plan-comparison page (/us-plans) launch switch ─────────────
+// Same lifecycle as MOBILE_B2C_LIVE: preview on `npm run dev` + super-admins in
+// production, 404 for everyone else. It will move to its own domain
+// (data/usSiteOrigin.js): on a host listed in US_HOSTS the whole host serves
+// only this page. Inert while US_HOSTS is empty.
+const US_B2C_LIVE = import.meta.env.DEV
+
+function UsGate() {
+  const { loading, isSuperAdmin } = useAuth()
+  if (US_B2C_LIVE) return <UsPlansPage />
+  if (loading) return <PageFallback />
+  return isSuperAdmin ? <UsPlansPage /> : <NotFoundPage />
+}
+
+const IS_US_HOST = typeof window !== 'undefined' && US_HOSTS.includes(window.location.hostname)
+
 export default function App() {
+  if (IS_US_HOST) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="*" element={US_B2C_LIVE ? <UsPlansPage /> : <NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    )
+  }
   if (IS_ESIM_HOST) {
     return (
       <Suspense fallback={<PageFallback />}>
@@ -243,6 +270,8 @@ export default function App() {
               MobileGate keeps it unpublished (404) until launch, but lets a
               super-admin preview the live consumer experience. */}
           <Route path="/mobile-deals" element={<MobileGate />} />
+          {/* Public US plan comparison (English) — UsGate keeps it unpublished. */}
+          <Route path="/us-plans" element={<UsGate />} />
           {/* Short branded bio link. Netlify /_redirects 302s /tt for fresh
               visitors; this client route covers repeat visitors whose PWA
               service worker serves index.html (navigateFallback) before the

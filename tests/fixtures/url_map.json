@@ -814,6 +814,20 @@
 "endpoint": "banners.api_store_banners"
 },
 {
+"rule": "/api/us/compare",
+"methods": [
+"GET"
+],
+"endpoint": "us.api_us_compare"
+},
+{
+"rule": "/api/us/event",
+"methods": [
+"POST"
+],
+"endpoint": "us.api_us_event"
+},
+{
 "rule": "/api/usa-plans",
 "methods": [
 "GET"
