@@ -188,9 +188,10 @@ const IS_ESIM_HOST = ESIM_B2C_LIVE && typeof window !== 'undefined' &&
 // ── Public B2C domestic-plans page launch switch (/mobile-deals) ────────────
 // Same lifecycle as ESIM_B2C_LIVE above: `import.meta.env.DEV` = super-admin
 // preview stage (visible on `npm run dev` + to super-admins in production, 404
-// for everyone else). Flip to `true` at public launch — together with the
-// Stage-2 ship steps (_redirects, sitemap, DNS; see the mobile-deals plan).
-const MOBILE_B2C_LIVE = import.meta.env.DEV
+// for everyone else). PUBLIC since 2026-12-04 (operator's decision): served at
+// /mobile-deals on the Netlify host. The mobile.mocaintel.com subdomain is NOT
+// set up (the mocaintel.com takedown stands), so IS_MOBILE_HOST stays inert.
+const MOBILE_B2C_LIVE = true
 
 function MobileGate() {
   const { loading, isSuperAdmin } = useAuth()

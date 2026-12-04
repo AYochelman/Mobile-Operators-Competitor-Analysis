@@ -127,6 +127,7 @@ const T = {
     installBtn: 'הוספה למסך הבית',
     installIos: 'בספארי: כפתור השיתוף ואז "הוספה למסך הבית". האפליקציה המותקנת יכולה גם לקבל התראות.',
     privacyL: 'מדיניות פרטיות', termsL: 'תנאי שימוש',
+    mobileL: 'השוואת חבילות סלולר בישראל',
     cookiesL: 'מדיניות עוגיות', accessL: 'הצהרת נגישות',
     toLangAria: 'Switch to English', closeL: 'סגירה', skipL: 'דילוג לתוכן',
     external: 'אתר חיצוני, נפתח בחלון חדש', resultsAria: 'תוצאות חיפוש יעד', found: 'נמצאו',
@@ -185,6 +186,7 @@ const T = {
     installBtn: 'Add to home screen',
     installIos: 'In Safari: tap Share, then "Add to Home Screen". The installed app can also receive alerts.',
     privacyL: 'Privacy policy', termsL: 'Terms of use',
+    mobileL: 'Compare Israeli mobile plans',
     cookiesL: 'Cookie policy', accessL: 'Accessibility statement',
     toLangAria: 'עבור לעברית', closeL: 'Close', skipL: 'Skip to content',
     external: 'external site, opens in a new tab', resultsAria: 'Destination search results', found: 'Found',
@@ -1203,6 +1205,10 @@ export default function EsimComparePage() {
             <a href="/esim/destinations/">מדריכי eSIM לפי יעד</a>
             {' · '}
             <a href="/esim/greece/">יוון</a> · <a href="/esim/japan/">יפן</a> · <a href="/esim/thailand/">תאילנד</a> · <a href="/esim/united-states/">ארה"ב</a> · <a href="/esim/italy/">איטליה</a>
+          </div>
+          {/* Reciprocal link to the domestic twin page (public since 2026-12-04) */}
+          <div style={{ margin: '10px 0', fontSize: 13 }}>
+            <a href={`/mobile-deals${lang === 'en' ? '?lang=en' : ''}`}>{t.mobileL}</a>
           </div>
           <div className="disclaim">{t.disclaim}</div>
           {/* Store-compliance links (Google Play requires a public privacy-policy
