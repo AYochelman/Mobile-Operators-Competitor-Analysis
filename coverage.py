@@ -61,9 +61,18 @@ GOV_RESOURCE_ID = "8935c8e5-ec77-421f-af86-d970583195f8"   # dataset "antennaact
 TECHS = ["5G", "4G", "3G", "2G"]                  # best first
 NETWORK_IDS = ["partner", "cellcom", "pelephone", "hotmobile"]
 
-# Retail carrier -> network whose sites serve it. None = not confirmed yet,
-# the carrier is answered as "unknown" rather than guessed. Override or fill in
-# from config.json "coverage_host_networks": {"mobile019": "partner", ...}.
+# Retail carrier -> network whose sites serve it. None = not confirmed, the
+# carrier is answered as "unknown" rather than guessed. A tuple = the customer
+# picks the network at sign-up: each host is answered, and the carrier's status
+# is the best of them. Override from config.json "coverage_host_networks":
+# {"mobile019": "pelephone", "neptucom": ["partner", "pelephone"], ...}.
+# MVNO hosts, researched 2026-12-04 (public sources, re-check if one changes):
+#   wecom     -> Cellcom: network deal to 2032 (Calcalist; Pelephone is buying it,
+#                pending approval - re-check after the deal closes)
+#   xphone    -> HOT Mobile / the Partner-HOT shared network (he.wikipedia "אקספון")
+#   mobile019 -> Partner: most sources (TheMarker Supermarker, Loro); one says
+#                Pelephone, so this is the majority reading, not a confirmed fact
+#   neptucom  -> Partner OR Pelephone, chosen by the customer (TheMarker, Kamaze)
 CARRIER_HOST_NETWORK = {
     "partner": "partner",
     "cellcom": "cellcom",
@@ -71,10 +80,10 @@ CARRIER_HOST_NETWORK = {
     "hotmobile": "hotmobile",
     "golan": "cellcom",
     "rami_levy": "pelephone",
-    "mobile019": None,
-    "xphone": None,
-    "wecom": None,
-    "neptucom": None,
+    "mobile019": "partner",
+    "xphone": "hotmobile",
+    "wecom": "cellcom",
+    "neptucom": ("partner", "pelephone"),
 }
 
 # Bounding box of Israel (incl. Eilat and the Golan), rejects geocoder misses.
@@ -485,10 +494,19 @@ def _haversine_m(lat1, lon1, lat2, lon2):
 
 
 def _host_map(overrides=None):
-    m = dict(CARRIER_HOST_NETWORK)
+    """carrier -> tuple of host networks (empty = unknown)."""
+    def norm(v):
+        if v is None:
+            return ()
+        if isinstance(v, str):
+            return (v,) if v in NETWORK_IDS else None
+        hosts = tuple(h for h in v if h in NETWORK_IDS)
+        return hosts if hosts and len(hosts) == len(tuple(v)) else None
+    m = {k: norm(v) for k, v in CARRIER_HOST_NETWORK.items()}
     for k, v in (overrides or {}).items():
-        if v is None or v in NETWORK_IDS:
-            m[k] = v
+        hosts = norm(v)
+        if hosts is not None:        # an invalid override is ignored
+            m[k] = hosts
     return m
 
 
@@ -607,13 +625,22 @@ def check(lat, lon, db_path=None, source="gov", min_samples=1, host_overrides=No
         networks[net] = {"status": status, "best": best, "sites_nearby": len(nearby[net]),
                          "indoor_sites_nearby": len(indoor_near[net]), "by_tech": by_tech}
 
+    rank = {"covered": 0, "fringe": 1, "likely_none": 2, "no_data": 3}
     carriers = {}
-    for carrier, host in _host_map(host_overrides).items():
-        if host is None:
-            carriers[carrier] = {"host_network": None, "best": None, "status": "host_unknown"}
-        else:
-            carriers[carrier] = {"host_network": host, "best": networks[host]["best"],
-                                 "status": networks[host]["status"]}
+    for carrier, hosts in _host_map(host_overrides).items():
+        if not hosts:
+            carriers[carrier] = {"host_network": None, "host_networks": [], "best": None,
+                                 "status": "host_unknown"}
+            continue
+        # several hosts = the customer chooses: answer with the best one, list all
+        top = min(hosts, key=lambda h: rank[networks[h]["status"]])
+        entry = {"host_network": top, "host_networks": list(hosts),
+                 "best": networks[top]["best"], "status": networks[top]["status"]}
+        if len(hosts) > 1:
+            entry["host_choice"] = True
+            entry["per_host"] = {h: {"status": networks[h]["status"], "best": networks[h]["best"]}
+                                 for h in hosts}
+        carriers[carrier] = entry
     return {
         "lat": round(lat, 6), "lon": round(lon, 6), "source": source,
         "networks": networks, "carriers": carriers,

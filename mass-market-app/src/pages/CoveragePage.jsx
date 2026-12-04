@@ -255,12 +255,23 @@ export default function CoveragePage() {
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="cov-carrier-name">{getCarrierName(id)}</div>
                         <div className="cov-sub">
-                          {c.host_network
+                          {c.host_choice
+                            ? tt(`על רשת ${c.host_networks.map(getCarrierName).join(' או ')}, לבחירה בהצטרפות`,
+                              `On the ${c.host_networks.map(getCarrierName).join(' or ')} network, chosen at sign-up`)
+                            : c.host_network
                             ? (c.host_network === id
                               ? tt('רשת עצמאית', 'Own network')
                               : tt(`על ${networkLabel(c.host_network, tt)}`, `On the ${networkLabel(c.host_network, tt)}`))
                             : tt('לא אומת על איזו רשת היא פועלת', 'Which network it runs on is not confirmed')}
                         </div>
+                        {c.host_choice && c.per_host && (
+                          <div className="cov-sub">
+                            {c.host_networks.map((h) => {
+                              const hs = STATUS[c.per_host[h]?.status] || STATUS.no_data
+                              return `${getCarrierName(h)}: ${tt(hs.he, hs.en)}`
+                            }).join(' · ')}
+                          </div>
+                        )}
                       </div>
                       <div className="cov-carrier-end">
                         <Pill tone={st.tone}>{tt(st.he, st.en)}</Pill>
