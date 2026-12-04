@@ -2604,6 +2604,12 @@ from api.setup import (  # noqa: E402,F401
 )
 import api.setup as _setup_bp_mod  # noqa: E402
 app.register_blueprint(_setup_bp_mod.bp)
+from api.coverage import (  # noqa: E402,F401
+    api_coverage_check,
+    api_coverage_status,
+)
+import api.coverage as _coverage_bp_mod  # noqa: E402
+app.register_blueprint(_coverage_bp_mod.bp)
 from api.us import (  # noqa: E402,F401
     api_us_compare,
     api_us_coverage,

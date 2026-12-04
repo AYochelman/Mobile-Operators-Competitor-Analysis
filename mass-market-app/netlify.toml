@@ -68,6 +68,11 @@
   status = 200
 
 [[redirects]]
+  from = "/coverage"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/ai-insights"
   to = "/index.html"
   status = 200

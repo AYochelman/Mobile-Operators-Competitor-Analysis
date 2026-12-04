@@ -27,6 +27,7 @@ export const ROUTE_META = [
   { match: '/positioning',       kicker: { he: 'ניטור',        en: 'Monitoring' },    title: { he: 'מיצוב תחרותי',         en: 'Competitive positioning' } },
   { match: '/alerts',            kicker: { he: 'ניטור',        en: 'Monitoring' },    title: { he: 'התראות',               en: 'Alerts' } },
   { match: '/executive-summary', kicker: { he: 'ניטור',        en: 'Monitoring' },    title: { he: 'דוח מנהלים שבועי',     en: 'Weekly executive report' } },
+  { match: '/coverage',          kicker: { he: 'כלים', en: 'Tools' }, title: { he: 'בדיקת כיסוי לפי כתובת', en: 'Coverage check by address' } },
   { match: '/simulator',         kicker: { he: 'תכנון מוצר', en: 'Product planning' }, title: { he: 'סימולטור השקה',        en: 'Launch simulator' } },
   { match: '/agent-desk',       kicker: { he: 'שירות לקוחות', en: 'Customer care' }, title: { he: 'עמדת נציג',            en: 'Agent desk' } },
   { match: '/cockpit',           kicker: { he: 'הנהלה',        en: 'Executive' },     title: { he: 'חדר מצב',              en: 'Situation room' } },

@@ -93,6 +93,8 @@ export const api = {
   // What the daily banner screenshots SAY (banner_vision.py): latest reading
   // per banner + the recent campaign changes.
   getBannerInsights: (scope = 'domestic') => fetchApi(`/api/banner-insights?scope=${encodeURIComponent(scope)}`),
+  // Coverage by address (coverage.py): { address } or { lat, lon }, optional source.
+  checkCoverage: (params) => fetchApi(`/api/coverage/check?${new URLSearchParams(params)}`),
 
   // Scrape — admin only, triggers via JWT auth
   scrapeAll:        () => fetchApi('/api/scrape-all-now'),
