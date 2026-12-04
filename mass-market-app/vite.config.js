@@ -40,7 +40,7 @@ export default defineConfig({
         // the precached SPA index.html for ANY navigation - which 404s the static
         // prerendered /esim/<dest>/ pages (no SPA route) and would swallow /go/
         // redirects. Let those hit the network. (/esim-deals starts with "/esim-",
-        // not "/esim/", so it deliberately stays on the SPA fallback.)
+        // not "/esim/", so it needs its own entry below.)
         // /privacy + /terms: bare /privacy happens to survive via the precache
         // clean-URLs match (→ privacy.html), but /privacy?lang=en does NOT (the
         // query breaks the precache key match) and fell into the SPA 404 - so
@@ -49,7 +49,9 @@ export default defineConfig({
         // the precached index.html of an older build, whose JS still had the page
         // behind the preview switch, so the first visit showed the 404 page. Go to
         // the network instead, which also serves the prerendered mobile.html head.
-        navigateFallbackDenylist: [/^\/esim\//, /^\/go\//, /^\/privacy/, /^\/terms/, /^\/cookies/, /^\/accessibility/, /^\/mobile-deals/],
+        // /esim-deals: same reasoning since 2026-12-04 - the network serves the
+        // prerendered esim.html (canonical, title, schema) instead of an old shell.
+        navigateFallbackDenylist: [/^\/esim\//, /^\/go\//, /^\/privacy/, /^\/terms/, /^\/cookies/, /^\/accessibility/, /^\/mobile-deals/, /^\/esim-deals/],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
