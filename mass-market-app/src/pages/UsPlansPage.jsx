@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usApi as api } from '../lib/usApi'
-import { US_SITE_ORIGIN, US_PAGE_PATH, US_BRAND, US_STANDALONE } from '../data/usSiteOrigin'
+import { US_SITE_ORIGIN, US_PAGE_PATH, US_BRAND, US_STANDALONE, US_HOSTS } from '../data/usSiteOrigin'
 
 /* ════════════════════════════════════════════════════════════════════════
    US Plan Compare (usplancompare.com) - public plan comparison for the
@@ -113,6 +113,9 @@ const CSS = `
 #us-app .brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}
 #us-app .bolt{width:38px;height:38px;border-radius:11px;background:#fff;color:var(--c1);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #us-app .brand-name{font-weight:800;font-size:17px;line-height:1}
+#us-app .back-dash{display:inline-flex;align-items:center;gap:6px;color:#fff;text-decoration:none;font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);white-space:nowrap}
+#us-app .back-dash:hover{background:rgba(255,255,255,.22)}
+#us-app .back-dash:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #us-app .brand-tag{font-size:11px;letter-spacing:1.6px;opacity:.9;font-weight:600;margin-top:3px}
 #us-app .hero h1{font-size:clamp(26px,4vw,40px);font-weight:800;line-height:1.12;max-width:20ch;letter-spacing:-.4px}
 #us-app .hero p.lead{font-size:clamp(15px,1.6vw,17px);line-height:1.5;opacity:.92;max-width:58ch;margin-top:10px}
@@ -360,6 +363,10 @@ const cost24WithDevice = (p, lines, dev) => {
   return base == null || !imp ? base : base + imp.extra24
 }
 
+// Inside the MOCA app (/us-plans preview), not the standalone US site or a US
+// host: show a way back to the regular dashboard.
+const IN_MOCA = !US_STANDALONE && !(typeof window !== 'undefined' && US_HOSTS.includes(window.location.hostname))
+
 export default function UsPlansPage() {
   const [data, setData] = useState(null)
   const [lines, setLines] = useState(() => clampLines(initParam('lines')))
@@ -543,6 +550,9 @@ export default function UsPlansPage() {
                 <span className="brand-tag" style={{ display: 'block' }}>PHONE PLANS BY THE LINE</span>
               </span>
             </span>
+            {IN_MOCA && (
+              <a className="back-dash" href="/home"><span aria-hidden="true">←</span> Back to dashboard</a>
+            )}
           </div>
           <h1>Compare every major US phone plan, by the line.</h1>
           <p className="lead">Verizon, AT&T, T-Mobile and the carriers that run on their networks, side by side. Pick how many lines you need and see the real monthly price, the 2-year cost and what slows you down.</p>
