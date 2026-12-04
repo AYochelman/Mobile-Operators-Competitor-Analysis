@@ -147,7 +147,7 @@ def api_mobile_event():
     /api/esim/event so the eSIM analytics funnel stays vertical-clean."""
     body = request.get_json(silent=True) or {}
     etype = (body.get("type") or "").strip()
-    if etype not in ("page_view", "tab_pick", "carrier_click"):
+    if etype not in ("page_view", "tab_pick", "carrier_click", "coverage_check"):
         return jsonify({"ok": False}), 400
     from db import log_mobile_event
     log_mobile_event(

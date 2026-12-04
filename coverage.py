@@ -42,7 +42,7 @@ import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(HERE, "data", "coverage.db")
@@ -401,9 +401,35 @@ def status(db_path=None):
 
 # ── geocoding ────────────────────────────────────────────────────────────
 
+GEOCODE_CACHE_DAYS = 90   # typed addresses are kept no longer (privacy policy)
+
+
+def _geocode_cutoff():
+    return (datetime.now(timezone.utc) - timedelta(days=GEOCODE_CACHE_DAYS)).isoformat(timespec="seconds")
+
+
+def purge_geocode_cache(db_path=None, dry_run=False):
+    """Delete cached addresses older than GEOCODE_CACHE_DAYS (the weekly
+    personal-data job calls this, so the limit holds even with no lookups).
+    Returns the number of rows deleted (or that would be)."""
+    if db_path is None and not os.path.exists(DB_PATH):
+        return 0
+    conn = _conn(db_path)
+    try:
+        cutoff = _geocode_cutoff()
+        n = conn.execute("SELECT COUNT(*) FROM geocode_cache WHERE fetched_at < ?", (cutoff,)).fetchone()[0]
+        if n and not dry_run:
+            with conn:
+                conn.execute("DELETE FROM geocode_cache WHERE fetched_at < ?", (cutoff,))
+        return int(n)
+    finally:
+        conn.close()
+
+
 def geocode(address, db_path=None, fetch=None):
     """Address -> (lat, lon, display) via OSM Nominatim, restricted to Israel.
-    Cached forever per normalized query, and at most one live request a second
+    Cached per normalized query for GEOCODE_CACHE_DAYS (older rows are purged on
+    the next live lookup, and never served), and at most one live request a second
     (Nominatim's usage policy). Returns None when nothing inside Israel matches.
     `fetch(params) -> list` is injectable for tests."""
     q = " ".join((address or "").split())
@@ -411,7 +437,8 @@ def geocode(address, db_path=None, fetch=None):
         return None
     conn = _conn(db_path)
     try:
-        row = conn.execute("SELECT lat, lon, display FROM geocode_cache WHERE query=?", (q,)).fetchone()
+        row = conn.execute("SELECT lat, lon, display FROM geocode_cache WHERE query=? AND fetched_at >= ?",
+                           (q, _geocode_cutoff())).fetchone()
         if row:
             return (row["lat"], row["lon"], row["display"]) if row["lat"] is not None else None
         params = {"q": q, "format": "jsonv2", "limit": 1, "countrycodes": "il",
@@ -438,6 +465,7 @@ def geocode(address, db_path=None, fetch=None):
             if _in_israel(lat, lon):
                 hit = (lat, lon, hits[0].get("display_name") or q)
         with conn:
+            conn.execute("DELETE FROM geocode_cache WHERE fetched_at < ?", (_geocode_cutoff(),))
             conn.execute("INSERT OR REPLACE INTO geocode_cache VALUES (?,?,?,?,?)",
                          (q, hit[0] if hit else None, hit[1] if hit else None,
                           hit[2] if hit else None, _now()))

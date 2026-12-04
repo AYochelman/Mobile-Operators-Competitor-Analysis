@@ -362,6 +362,8 @@ export const api = {
   // Normalized domestic rate-card feed + per-carrier summary (server handles the
   // data quirks: unlimited encodings, voice-only kosher rows, ₪/GB guard, chips).
   getMobileCompare: () => fetchApi('/api/mobile/compare'),
+  // Coverage estimate by address or lat/lon (public, gov registry only).
+  mobileCoverage: (params) => fetchApi(`/api/mobile/coverage?${new URLSearchParams(params)}`),
   // Anonymous traffic beacon (page_view / tab_pick / carrier_click). Fire-and-forget.
   trackMobile: (payload) =>
     fetchApi('/api/mobile/event', { method: 'POST', body: JSON.stringify(payload), keepalive: true }).catch(() => {}),

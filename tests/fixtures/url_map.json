@@ -557,6 +557,13 @@
 "endpoint": "mobile.api_mobile_compare"
 },
 {
+"rule": "/api/mobile/coverage",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_mobile_coverage"
+},
+{
 "rule": "/api/mobile/event",
 "methods": [
 "POST"

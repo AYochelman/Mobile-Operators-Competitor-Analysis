@@ -240,6 +240,29 @@ def test_geocode_caches_and_rejects_points_outside_israel(db):
     assert coverage.geocode("   ", db_path=db, fetch=fake) is None
 
 
+def test_geocode_cache_expires(db):
+    """Typed addresses are not kept past GEOCODE_CACHE_DAYS: an old row is not
+    served, and a live lookup purges every expired row."""
+    import sqlite3
+    calls = []
+
+    def fake(params):
+        calls.append(params["q"])
+        return [{"lat": str(LAT), "lon": str(LON), "display_name": "Tel Aviv"}]
+
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("INSERT INTO geocode_cache VALUES (?,?,?,?,?)", ("old street", LAT, LON, "x", "2020-01-01T00:00:00+00:00"))
+        conn.execute("INSERT INTO geocode_cache VALUES (?,?,?,?,?)", ("other old", LAT, LON, "y", "2020-01-01T00:00:00+00:00"))
+    conn.close()
+    assert coverage.geocode("old street", db_path=db, fetch=fake)[2] == "Tel Aviv"
+    assert calls == ["old street"]
+    conn = sqlite3.connect(db)
+    left = [r[0] for r in conn.execute("SELECT query FROM geocode_cache")]
+    conn.close()
+    assert left == ["old street"]
+
+
 def test_api_check(gov_db, monkeypatch):
     import app as core
     monkeypatch.setattr(coverage, "DB_PATH", gov_db)
@@ -254,3 +277,31 @@ def test_api_check(gov_db, monkeypatch):
     assert c.get("/api/coverage/check?lat=48.8&lon=2.3", headers=h).status_code == 400
     assert c.get("/api/coverage/check", headers=h).status_code == 400
     assert c.get(f"/api/coverage/check?lat={GLAT}&lon={GLON}").status_code == 401
+
+
+def test_api_mobile_coverage_public(gov_db, monkeypatch):
+    """The /mobile-deals twin needs no auth, answers from the gov registry only
+    and ignores a source parameter."""
+    import app as core
+    monkeypatch.setattr(coverage, "DB_PATH", gov_db)
+    c = core.app.test_client()
+    r = c.get(f"/api/mobile/coverage?lat={GLAT}&lon={GLON}&source=opencellid")
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["source"] == "gov"
+    assert body["networks"]["partner"]["status"] == "covered"
+    assert c.get("/api/mobile/coverage?lat=48.8&lon=2.3").status_code == 400
+    assert c.get("/api/mobile/coverage").status_code == 400
+    assert c.get("/api/mobile/coverage?address=" + "x" * 201).status_code == 400
+
+
+def test_purge_geocode_cache(db):
+    import sqlite3
+    coverage.geocode("fresh", db_path=db, fetch=lambda p: [{"lat": str(LAT), "lon": str(LON), "display_name": "x"}])
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("INSERT INTO geocode_cache VALUES (?,?,?,?,?)", ("stale", LAT, LON, "y", "2020-01-01T00:00:00+00:00"))
+    conn.close()
+    assert coverage.purge_geocode_cache(db_path=db, dry_run=True) == 1
+    assert coverage.purge_geocode_cache(db_path=db) == 1
+    assert coverage.purge_geocode_cache(db_path=db) == 0

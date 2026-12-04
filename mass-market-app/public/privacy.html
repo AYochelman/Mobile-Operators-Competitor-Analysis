@@ -55,7 +55,7 @@
 
     <article data-lang="he">
       <h1>מדיניות פרטיות</h1>
-      <div class="updated">עדכון אחרון: 16 בנובמבר 2026</div>
+      <div class="updated">עדכון אחרון: 4 בדצמבר 2026</div>
       <div class="tldr"><b>בקצרה:</b> עמודי ההשוואה של MOCA עובדים בלי הרשמה ובלי חשבון, ואיננו אוספים בהם שם, אימייל או טלפון אלא אם מסרתם אותם מיוזמתכם (לתזכורות או לפנייה). נתוני השימוש נשמרים בצורה אנונימית: כתובת ה-IP נשמרת רק כגיבוב חד-כיווני. מידע מועבר לספקי משנה רק לצורך הפעלת השירות, ומחיקה או הסרה מדיוור אפשריות בכל עת. מסירת מידע היא תמיד מרצון ואינה נדרשת על פי חוק.</div>
 
       <h2>1. מי אנחנו ועל מה חלה המדיניות</h2>
@@ -74,6 +74,7 @@
         <li><b>אירועי שימוש אנונימיים:</b> צפייה בעמוד, בחירת יעד או לשונית, מעבר לאתר ספק או מפעיל, התקנת האפליקציה והפעלת התראת מחיר, יחד עם שפת הממשק, מקור ההגעה (פרמטרי utm או שם האתר המפנה בלבד), מזהה סשן אקראי שנוצר בדפדפן וזמן האירוע.</li>
         <li><b>כתובת IP:</b> נשמרת אך ורק כגיבוב חד-כיווני (HMAC-SHA256 עם מפתח סודי). לא ניתן לשחזר ממנו את הכתובת. הוא משמש לספירת מבקרים ולסינון בוטים.</li>
         <li><b>לחיצה על קישור רכישה:</b> נרשמים הספק, החבילה, היעד, זמן הלחיצה, מחרוזת זיהוי הדפדפן (User Agent, לסינון בוטים) וגיבוב ה-IP.</li>
+        <li><b>בדיקת כיסוי לפי כתובת (השוואת חבילות הסלולר):</b> הכתובת שאתם מקלידים נשלחת לשירות איתור הכתובות של OpenStreetMap (Nominatim) כדי להפוך אותה לנקודה על המפה. אנחנו שומרים את הכתובת ואת הנקודה במטמון עד 90 יום, בלי שום קישור אליכם (בלי IP, בלי מזהה סשן), כדי לא לפנות שוב לשירות על אותה כתובת. בחירה ב"המיקום שלי" שולחת לנו רק את קואורדינטות המיקום, לצורך הבדיקה עצמה, והן לא נשמרות. ביומן השימוש נרשם רק שבוצעה בדיקה, בלי הכתובת.</li>
         <li><b>פורטלי האורחים בבתי מלון:</b> בנוסף לאמור, נרשמים מזהה המלון ושפת הדפדפן. המלון מקבל מאיתנו נתונים מצרפיים בלבד (סריקות, צפיות, מעברים לספקים) ולעולם לא נתונים על אורח מסוים.</li>
       </ul>
 
@@ -123,6 +124,7 @@
           <tr><td>Green API / WhatsApp (Meta)</td><td>שליחת הודעות וואטסאפ</td><td>מספר טלפון ותוכן ההודעה</td></tr>
           <tr><td>Telegram</td><td>ערוץ התראות פנימי של המפעיל</td><td>פרטי פניות מבתי מלון (סעיף 6) ודיווחי מערכת</td></tr>
           <tr><td>Anthropic</td><td>עוזר AI (פלטפורמה עסקית)</td><td>תוכן השאלה בצ'אט ונתוני שוק</td></tr>
+          <tr><td>OpenStreetMap Foundation (Nominatim)</td><td>איתור כתובת בבדיקת הכיסוי</td><td>הכתובת שהוקלדה (נשלחת מהשרת שלנו, לא מהדפדפן שלכם)</td></tr>
           <tr><td>Google (Drive)</td><td>גיבוי תפעולי של מסד הנתונים</td><td>עותקי גיבוי של הנתונים המפורטים במדיניות זו, בחשבון מאובטח של המפעיל</td></tr>
           <tr><td>ספקי eSIM ומפעילים, רשת השותפים Impact</td><td>המעבר לאתר הספק בלחיצה על קישור</td><td>הרשת והספק עשויים להציב עוגיות לשיוך העמלה; הרכישה עצמה כפופה למדיניות הספק</td></tr>
           <tr><td>flagcdn.com, icons.duckduckgo.com</td><td>דגלים ולוגואים</td><td>הדפדפן מבקש את התמונה ישירות מהשרת, שרואה את כתובת ה-IP</td></tr>
@@ -135,6 +137,7 @@
         <thead><tr><th scope="col">סוג מידע</th><th scope="col">תקופת שמירה</th></tr></thead>
         <tbody>
           <tr><td>אירועי שימוש אנונימיים ולחיצות על קישורים (עמודי ההשוואה ופורטלי האורחים)</td><td>עד 13 חודשים, ואז נמחקים אוטומטית</td></tr>
+          <tr><td>כתובות שהוקלדו בבדיקת הכיסוי (מטמון אנונימי)</td><td>עד 90 יום</td></tr>
           <tr><td>מנויי התראות דחיפה</td><td>עד לביטול, או עד שהדפדפן מבטל את המנוי</td></tr>
           <tr><td>תזכורות במייל/וואטסאפ (כולל תיעוד ההסכמה)</td><td>עד להסרה; תזכורות שהסתיימו נמחקות תוך 90 יום</td></tr>
           <tr><td>פניות מבתי מלון</td><td>עד 24 חודשים ממועד הפנייה</td></tr>
@@ -173,7 +176,7 @@
 
     <article data-lang="en" hidden>
       <h1>Privacy Policy</h1>
-      <div class="updated">Last updated: November 16, 2026</div>
+      <div class="updated">Last updated: December 4, 2026</div>
       <div class="tldr"><b>In short:</b> MOCA's comparison pages work with no sign-up and no account, and we do not collect your name, email or phone unless you choose to give them to us (for reminders or an enquiry). Usage data is kept anonymously: IP addresses are stored only as a one-way hash. Data goes to sub-processors only to run the service, and deletion or unsubscribing is possible at any time. Providing data is always voluntary and never required by law.</div>
 
       <h2>1. Who we are and what this policy covers</h2>
@@ -192,6 +195,7 @@
         <li><b>Anonymous usage events:</b> page views, destination or tab picks, click-throughs to a provider or carrier site, app installs and price-alert activations, together with interface language, acquisition source (utm parameters or the referring site's hostname only), a random browser-generated session token and the event time.</li>
         <li><b>IP address:</b> stored only as a one-way hash (HMAC-SHA256 with a secret key). The address cannot be recovered from it; it is used for visitor counting and bot filtering.</li>
         <li><b>Clicks on purchase links:</b> provider, plan, destination, click time, browser identification string (User Agent, for bot filtering) and the hashed IP.</li>
+        <li><b>Coverage check by address (mobile-plan comparison):</b> the address you type is sent to OpenStreetMap's geocoding service (Nominatim) to turn it into a point on the map. We keep the address and the point in a cache for up to 90 days, with no link to you (no IP, no session token), so the same address is not looked up twice. Choosing "My location" sends us only the location coordinates, for the check itself, and they are not stored. The usage log records only that a check was made, never the address.</li>
         <li><b>Hotel guest portals:</b> additionally the hotel identifier and the browser language. The hotel receives aggregate figures only (scans, views, provider click-throughs), never data about an individual guest.</li>
       </ul>
 
@@ -241,6 +245,7 @@
           <tr><td>Green API / WhatsApp (Meta)</td><td>WhatsApp delivery</td><td>Phone number and message content</td></tr>
           <tr><td>Telegram</td><td>Operator's internal notification channel</td><td>Hotel enquiry details (section 6) and system reports</td></tr>
           <tr><td>Anthropic</td><td>AI assistant (business platform)</td><td>Chat question text and market data</td></tr>
+          <tr><td>OpenStreetMap Foundation (Nominatim)</td><td>Address lookup for the coverage check</td><td>The typed address (sent from our server, not from your browser)</td></tr>
           <tr><td>Google (Drive)</td><td>Operational backup of the database</td><td>Backup copies of the data described in this policy, in the operator's secured account</td></tr>
           <tr><td>eSIM providers and carriers, the Impact affiliate network</td><td>The click-through to a provider's site</td><td>The network and provider may set cookies to attribute the commission; the purchase itself is under the provider's policy</td></tr>
           <tr><td>flagcdn.com, icons.duckduckgo.com</td><td>Flags and logos</td><td>Your browser requests the image directly from their server, which sees your IP address</td></tr>
@@ -253,6 +258,7 @@
         <thead><tr><th scope="col">Data</th><th scope="col">Retention</th></tr></thead>
         <tbody>
           <tr><td>Anonymous usage events and link clicks (comparison pages and guest portals)</td><td>Up to 13 months, then deleted automatically</td></tr>
+          <tr><td>Addresses typed into the coverage check (anonymous cache)</td><td>Up to 90 days</td></tr>
           <tr><td>Push-alert subscriptions</td><td>Until cancelled, or until the browser revokes the subscription</td></tr>
           <tr><td>Email/WhatsApp reminders (including the consent record)</td><td>Until unsubscribed; finished reminders are deleted within 90 days</td></tr>
           <tr><td>Hotel enquiries</td><td>Up to 24 months from the enquiry</td></tr>
