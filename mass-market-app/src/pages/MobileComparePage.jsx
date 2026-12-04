@@ -9,6 +9,7 @@ import { destKey } from '../data/destI18n'
 import { getAppsForPlan } from '../data/abroadApps'
 import { SITE_ORIGIN } from '../data/siteOrigin'
 import BoltMark from '../components/BoltMark'
+import { useAuth } from '../hooks/useAuth'
 import CookieBanner from '../components/CookieBanner'
 import { miniMarkup } from '../lib/miniMarkup'
 
@@ -351,6 +352,9 @@ const CSS = `
 #mobile-app .bolt{width:40px;height:40px;border-radius:12px;background:#fff;color:var(--c1);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #mobile-app .brand-name{font-weight:800;font-size:17px;line-height:1;letter-spacing:.3px}
 #mobile-app .brand-tag{font-size:11px;letter-spacing:2px;opacity:.92;font-weight:600;margin-top:3px}
+#mobile-app .hero-actions{display:flex;align-items:center;gap:8px}
+#mobile-app .back-dash{display:inline-flex;align-items:center;gap:6px;border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:6px 14px;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+#mobile-app .back-dash:hover{background:rgba(255,255,255,.22)}
 #mobile-app .lang{border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 #mobile-app .hero h1{font-size:25px;font-weight:800;line-height:1.2;margin-bottom:9px}
 #mobile-app .hero p{font-size:14.5px;line-height:1.5;opacity:.9;max-width:42ch}
@@ -864,6 +868,9 @@ const TABS = ['domestic', 'roaming', 'content']
 
 export default function MobileComparePage() {
   const [params, setParams] = useSearchParams()
+  // A signed-in MOCA user (opened from the profile menu) gets a way back to
+  // the dashboard; the public never sees it.
+  const { user } = useAuth()
   // Language shares the consumer-pages preference key (esim_lang) so the eSIM
   // page, the legal pages and this page stay in one language across visits.
   const [lang, setLang] = useState(() => {
@@ -1208,7 +1215,14 @@ export default function MobileComparePage() {
                 <div className="brand-tag">{t.brandTag}</div>
               </div>
             </div>
-            <button type="button" className="lang" onClick={switchLang} aria-label={t.toLangAria}>{t.other}</button>
+            <div className="hero-actions">
+              {user && (
+                <a className="back-dash" href="/home">
+                  <span aria-hidden="true">{t.dir === 'rtl' ? '→' : '←'}</span> {t.dir === 'rtl' ? 'חזרה לדשבורד' : 'Back to dashboard'}
+                </a>
+              )}
+              <button type="button" className="lang" onClick={switchLang} aria-label={t.toLangAria}>{t.other}</button>
+            </div>
           </div>
           <h1>{t.heroTitle}</h1>
           <p>{t.heroSub}</p>
