@@ -45,7 +45,11 @@ export default defineConfig({
         // clean-URLs match (→ privacy.html), but /privacy?lang=en does NOT (the
         // query breaks the precache key match) and fell into the SPA 404 - so
         // deny both entirely and let the Netlify redirect serve the static page.
-        navigateFallbackDenylist: [/^\/esim\//, /^\/go\//, /^\/privacy/, /^\/terms/, /^\/cookies/, /^\/accessibility/],
+        // /mobile-deals (public since 2026-12-04): a returning visitor's SW served
+        // the precached index.html of an older build, whose JS still had the page
+        // behind the preview switch, so the first visit showed the 404 page. Go to
+        // the network instead, which also serves the prerendered mobile.html head.
+        navigateFallbackDenylist: [/^\/esim\//, /^\/go\//, /^\/privacy/, /^\/terms/, /^\/cookies/, /^\/accessibility/, /^\/mobile-deals/],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [
           {
