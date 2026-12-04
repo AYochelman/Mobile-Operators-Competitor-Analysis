@@ -124,8 +124,7 @@ const CSS = `
 #us-app .dot{width:7px;height:7px;border-radius:50%;background:#7fd99b;box-shadow:0 0 0 3px rgba(127,217,155,.25)}
 #us-app .layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:22px;align-items:start;padding-top:22px;padding-bottom:30px}
 @media(max-width:899px){#us-app .layout{grid-template-columns:1fr;gap:14px;padding-top:14px}}
-#us-app .side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px 4px 12px 2px;margin:-2px -4px 0 -2px}
-@media(max-width:899px){#us-app .side{position:static;max-height:none;overflow:visible}}
+#us-app .side{display:flex;flex-direction:column;gap:14px;align-self:start}
 #us-app .card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:0 6px 24px rgba(15,27,51,.07)}
 #us-app .q{font-size:12.5px;font-weight:800;color:var(--c1);margin:14px 0 8px;letter-spacing:.2px}
 #us-app .q:first-child{margin-top:0}
