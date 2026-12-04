@@ -80,3 +80,6 @@ ops/reports/*
 !ops/reports/.gitkeep
 ops/sales/*
 ops/board.md
+
+# coverage prototype (OpenCelliD download cache)
+data/coverage_cache/

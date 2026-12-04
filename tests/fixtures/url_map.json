@@ -239,6 +239,20 @@
 "endpoint": "engagement.api_get_all_coupons"
 },
 {
+"rule": "/api/coverage/check",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_check"
+},
+{
+"rule": "/api/coverage/status",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_status"
+},
+{
 "rule": "/api/dashboard-setup",
 "methods": [
 "GET"
