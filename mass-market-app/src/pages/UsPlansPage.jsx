@@ -193,6 +193,8 @@ const CSS = `
 #us-app .cov-track{height:8px;border-radius:999px;background:var(--cream);overflow:hidden}
 #us-app .cov-track span{display:block;height:100%;background:var(--c1);border-radius:999px}
 #us-app .cov-bar-v{text-align:right;color:var(--ink);font-weight:800}
+#us-app .cov-alt{font-size:13px;line-height:1.5;color:var(--ink);background:#fdf3e4;border:1px solid #f0d3a6;border-radius:12px;padding:9px 11px}
+#us-app .cov-alt .linkish{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--c1);text-decoration:underline;cursor:pointer}
 #us-app .cov-note{font-size:11.5px;line-height:1.5;color:var(--muted);margin-top:9px}
 #us-app .get:disabled{opacity:.45;cursor:not-allowed}
 #us-app .price-dev{font-size:12px;color:var(--c1);font-weight:800;margin-top:3px;white-space:normal;max-width:200px;margin-left:auto}
@@ -728,6 +730,7 @@ const networksFor = (carrier) => {
   if (carrier.network === 'boost') return ['att']
   return NETWORK_MAPS[carrier.network] ? [carrier.network] : ['verizon', 'att', 'tmobile']
 }
+const ALT_MARGIN = 10 // points of 4G coverage before another network is suggested
 const verdict = (pct) => {
   if (pct == null) return null
   if (pct >= 90) return { label: 'Strong', cls: 'ok' }
@@ -780,6 +783,13 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
   const ranked = cov && nets.length > 1 ? [...nets].sort((a, b) => score(b) - score(a)) : []
   const best = ranked.length > 1 && score(ranked[0]) > score(ranked[1]) ? ranked[0] : null
   const showNet = nets.length === 1 ? nets[0] : best
+  // One network shown (a single-network carrier): name another network that
+  // covers clearly more of this ZIP (4G, >= ALT_MARGIN points), so a pick on
+  // the weakest network here does not go unnoticed.
+  const own4g = nets.length === 1 ? cov?.networks[nets[0]]?.['4g'] : null
+  const alt = own4g == null ? null : ['verizon', 'att', 'tmobile']
+    .filter((n) => n !== nets[0] && (cov.networks[n]?.['4g'] ?? -1) - own4g >= ALT_MARGIN)
+    .sort((a, b) => score(b) - score(a))[0] || null
   return (
     <div className="card">
       <button className="dev-toggle" aria-expanded={open} aria-controls="cov-panel" onClick={() => setOpen((v) => !v)}>
@@ -829,6 +839,13 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
                       </div>
                     )
                   })}
+                  {alt && (
+                    <p className="cov-alt">
+                      <b>{NETWORK_MAPS[alt].name}</b> covers more of this ZIP: {cov.networks[alt]['4g']}% with 4G LTE
+                      {cov.networks[alt]['5g'] != null ? ` and ${cov.networks[alt]['5g']}% with 5G` : ''}.{' '}
+                      <button type="button" className="linkish" onClick={() => onNetwork(alt)}>Show {NETWORK_MAPS[alt].name}-network plans</button>
+                    </p>
+                  )}
                   <p className="cov-note">
                     % of the ZIP area with outdoor coverage, from the carriers&apos; own maps filed with the FCC
                     {cov.as_of ? ` (data as of ${fmtDate(cov.as_of)})` : ''}. Indoors and in buildings the signal can be weaker.
