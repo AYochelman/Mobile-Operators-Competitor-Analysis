@@ -26,6 +26,13 @@
   status = 200
   force = true
 
+# "/mobile-deals" (public since 2026-12-04) serves the prerendered domestic shell.
+[[redirects]]
+  from = "/mobile-deals"
+  to = "/mobile.html"
+  status = 200
+  force = true
+
 # Legal pages (clean URLs; the Play-Store privacy-policy link points here).
 [[redirects]]
   from = "/privacy"
@@ -144,11 +151,6 @@
 
 [[redirects]]
   from = "/login"
-  to = "/index.html"
-  status = 200
-
-[[redirects]]
-  from = "/mobile-deals"
   to = "/index.html"
   status = 200
 

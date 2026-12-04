@@ -24,9 +24,8 @@ let xml = readFileSync(sitemapPath, 'utf8')
 
 // Daily-refreshing consumer pages whose <lastmod> is stamped with the build
 // date. Each path fails the build loudly on its own if its entries vanish.
-// Add 'mobile-deals' here at the /mobile-deals public launch (Stage 2 — the
-// page has no sitemap entries during the super-admin preview stage).
-const STAMP_PATHS = ['esim-deals']
+// /mobile-deals joined at its public launch (2026-12-04).
+const STAMP_PATHS = ['esim-deals', 'mobile-deals']
 
 for (const p of STAMP_PATHS) {
   let stamped = 0
