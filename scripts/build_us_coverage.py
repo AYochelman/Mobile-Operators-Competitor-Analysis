@@ -222,6 +222,10 @@ def select_files(mobile):
         text = json.dumps(r).lower()
         if not net or not tech or "hex" not in text and "h3" not in text:
             continue
+        # 5G comes in two speed tiers per state: 7/1 Mbps (any 5G) and 35/3
+        # (a subset). Keep 7/1 so the figure means "5G available here".
+        if tech == "5g" and (r.get("speed_tier") or "7/1") != "7/1":
+            continue
         out.append({**r, "_layer": f"{net}_{tech}"})
     return out
 
@@ -237,8 +241,9 @@ def download(cfg):
         if os.path.exists(dest):
             continue
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        ftype = r.get("file_type") or "gis"
-        resp = fcc.get(f"/downloads/downloadFile/availability/{r['file_id']}" + (f"/{ftype}" if ftype else ""), stream=True)
+        # The listing says file_type "gis", but the URL takes a number:
+        # none or /1 = shapefile zip, /2 = GeoPackage zip ("/gis" is a 422).
+        resp = fcc.get(f"/downloads/downloadFile/availability/{r['file_id']}/2", stream=True)
         tmp = dest + ".part"
         with open(tmp, "wb") as f:
             for chunk in resp.iter_content(1 << 20):
