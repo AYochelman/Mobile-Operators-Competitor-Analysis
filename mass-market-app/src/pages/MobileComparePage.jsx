@@ -69,7 +69,41 @@ const T = {
       { v: 'domestic', l: 'סלולר בישראל' },
       { v: 'roaming', l: 'חבילות לחו"ל' },
       { v: 'content', l: 'שירותים נוספים' },
+      { v: 'coverage', l: 'בדיקת כיסוי' },
     ],
+    cov: {
+      title: 'בדיקת כיסוי לפי כתובת',
+      sub: 'הקלידו כתובת וראו אילו מפעילים מגיעים אליה ובאיזה דור (5G, 4G). לפני שעוברים מפעיל, כדאי לבדוק את הבית ואת העבודה.',
+      label: 'כתובת',
+      placeholder: 'רחוב, מספר, עיר',
+      check: 'בדיקה',
+      locate: 'המיקום שלי',
+      examples: 'לדוגמה:',
+      ex: ['דיזנגוף 50, תל אביב', 'מצפה רמון', 'קריית שמונה'],
+      checking: 'בודקים כיסוי…',
+      checkedFor: 'נבדק עבור',
+      map: 'הצגה במפה',
+      status: { covered: 'יש כיסוי', fringe: 'כיסוי בשוליים', likely_none: 'כנראה אין כיסוי', no_data: 'אין מספיק נתונים', host_unknown: 'אין מידע' },
+      level: { strong: 'חזק', ok: 'סביר', fringe: 'בשוליים', not_seen: 'לא נמצא' },
+      own: 'רשת עצמאית',
+      on: 'על רשת {net}',
+      unknown: 'המפעיל לא פרסם על איזו רשת הוא פועל, לכן אין לנו הערכה',
+      nearest: 'אתר קרוב: {d}',
+      m: '{n} מ׳', km: '{n} ק״מ',
+      shared: 'פרטנר והוט מובייל חולקות רשת אחת, ולכן התוצאה שלהן זהה.',
+      note: 'זו הערכה, לא מדידת קליטה: היא מחושבת ממרחק אתרי השידור הפעילים ומטווח משוער לכל סוג אתר. מבנים, טופוגרפיה ועומס ברשת לא נלקחים בחשבון, ובתוך בניינים הקליטה בדרך כלל חלשה יותר. לפני מעבר מפעיל כדאי לבקש ממנו סים לניסיון.',
+      source: 'מקור: המשרד להגנת הסביבה, מאגר אתרי שידור סלולריים פעילים (data.gov.il). איתור כתובת: OpenStreetMap.',
+      updated: 'הנתונים עודכנו ב-{d}.',
+      err: {
+        'address not found in Israel': 'הכתובת לא נמצאה בישראל. נסו לכתוב רחוב, מספר ועיר.',
+        'geocoder unavailable': 'שירות איתור הכתובות לא זמין כרגע. נסו שוב בעוד דקה.',
+        'point outside Israel': 'המיקום מחוץ לישראל.',
+        locate: 'לא התקבלה הרשאה למיקום.',
+        noGeo: 'הדפדפן לא תומך באיתור מיקום.',
+        generic: 'הבדיקה נכשלה. נסו שוב בעוד רגע.',
+      },
+      goto: 'לאתר {carrier}',
+    },
     wizTitle: 'מתאימים לצרכים שלכם',
     qBudget: 'כמה לשלם בחודש?',
     budget: [
@@ -204,7 +238,41 @@ const T = {
       { v: 'domestic', l: 'Plans in Israel' },
       { v: 'roaming', l: 'Roaming abroad' },
       { v: 'content', l: 'Add-on services' },
+      { v: 'coverage', l: 'Coverage check' },
     ],
+    cov: {
+      title: 'Coverage check by address',
+      sub: 'Type an address and see which carriers reach it and on which generation (5G, 4G). Before switching, check your home and your workplace.',
+      label: 'Address',
+      placeholder: 'Street, number, city',
+      check: 'Check',
+      locate: 'My location',
+      examples: 'For example:',
+      ex: ['Dizengoff 50, Tel Aviv', 'Mitzpe Ramon', 'Kiryat Shmona'],
+      checking: 'Checking coverage…',
+      checkedFor: 'Checked for',
+      map: 'Show on map',
+      status: { covered: 'Covered', fringe: 'Edge of coverage', likely_none: 'Likely no coverage', no_data: 'Not enough data', host_unknown: 'No data' },
+      level: { strong: 'Strong', ok: 'OK', fringe: 'Edge', not_seen: 'Not found' },
+      own: 'Own network',
+      on: 'On the {net} network',
+      unknown: 'The carrier has not published which network it uses, so there is no estimate',
+      nearest: 'Nearest site: {d}',
+      m: '{n} m', km: '{n} km',
+      shared: 'Partner and HOT Mobile share one network, so their result is the same.',
+      note: 'This is an estimate, not a reception measurement: it is computed from the distance to active cell sites and an assumed reach per site type. Buildings, terrain and network load are not taken into account, and reception indoors is usually weaker. Before switching, ask the carrier for a trial SIM.',
+      source: 'Source: Ministry of Environmental Protection, active cellular sites (data.gov.il). Geocoding: OpenStreetMap.',
+      updated: 'Data updated {d}.',
+      err: {
+        'address not found in Israel': 'Address not found in Israel. Try street, number and city.',
+        'geocoder unavailable': 'The address lookup service is unavailable. Try again in a minute.',
+        'point outside Israel': 'The location is outside Israel.',
+        locate: 'Location permission was not granted.',
+        noGeo: 'This browser cannot share a location.',
+        generic: 'The check failed. Try again in a moment.',
+      },
+      goto: 'Go to {carrier}',
+    },
     wizTitle: 'Matched to your needs',
     qBudget: 'Monthly budget?',
     budget: [
@@ -360,7 +428,36 @@ const CSS = `
 #mobile-app main{padding:14px 16px 8px;display:flex;flex-direction:column;gap:18px;flex:1}
 #mobile-app .card{background:var(--card);border-radius:var(--r);padding:18px;box-shadow:0 6px 24px rgba(70,45,20,.07)}
 #mobile-app .sec{font-size:17px;font-weight:700;margin-bottom:12px}
-#mobile-app .tabs{display:flex;gap:8px;margin-top:6px}
+#mobile-app .tabs{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+#mobile-app .tabs .tab{flex:1 1 calc(50% - 4px)}
+@media (min-width:520px){#mobile-app .tabs .tab{flex:1 1 0}}
+#mobile-app .cov-lbl{display:block;font-size:12.5px;font-weight:800;color:var(--sub);margin-bottom:6px}
+#mobile-app .cov-in{width:100%;border:1.6px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px;font:inherit;font-size:15px;font-weight:600;color:var(--ink)}
+#mobile-app .cov-btns{display:flex;gap:8px;margin-top:10px}
+#mobile-app .cov-btns .get:disabled,#mobile-app .cov-ghost:disabled{opacity:.55;cursor:default}
+#mobile-app .cov-ghost{flex:1;border:1.5px solid var(--c1);background:var(--card);color:var(--c1);border-radius:11px;cursor:pointer;font:inherit;font-weight:800;font-size:13px;padding:10px 15px}
+#mobile-app .cov-ex{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;margin-top:12px;font-size:12.5px;color:var(--sub);font-weight:600}
+#mobile-app .cov-ex button{background:none;border:0;padding:0;font:inherit;font-weight:800;color:#8f3f16;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#mobile-app .cov-err{margin-top:12px;color:var(--warn);font-weight:700;font-size:13.5px}
+#mobile-app .cov-where{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--cream)}
+#mobile-app .cov-place{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+#mobile-app .cov-small{font-size:12px;color:var(--sub);font-weight:600}
+#mobile-app .cov-row{padding:12px 0;border-bottom:1px solid var(--cream)}
+#mobile-app .cov-row:last-of-type{border-bottom:0}
+#mobile-app .cov-head{display:flex;align-items:center;gap:10px}
+#mobile-app .cov-name{font-size:14.5px;font-weight:800}
+#mobile-app .cov-pill{font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 10px;white-space:nowrap;flex:none}
+#mobile-app .cov-pill.ok{background:#e5efe0;color:var(--down-text)}
+#mobile-app .cov-pill.warn{background:#f8ead9;color:#8a4a17}
+#mobile-app .cov-pill.bad{background:#f6e1db;color:#8f3520}
+#mobile-app .cov-pill.mute{background:var(--cream);color:var(--muted)}
+#mobile-app .cov-techs{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+#mobile-app .cov-tech{font-size:12px;font-weight:700;border-radius:9px;padding:4px 9px;background:var(--cream);color:var(--muted)}
+#mobile-app .cov-tech b{font-weight:800;margin-inline-end:3px}
+#mobile-app .cov-tech.strong,#mobile-app .cov-tech.ok{background:#e5efe0;color:var(--down-text)}
+#mobile-app .cov-tech.fringe{background:#f8ead9;color:#8a4a17}
+#mobile-app .cov-link{background:none;border:0;padding:0;margin-top:8px;font:inherit;font-size:12.5px;font-weight:800;color:#8f3f16;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+#mobile-app .cov-note{font-size:11.5px;line-height:1.6;color:var(--muted);margin:12px 4px 0;font-weight:600}
 #mobile-app .tab{flex:1;border:1.5px solid var(--line);background:var(--card);border-radius:14px;cursor:pointer;padding:11px 8px;font:inherit;font-size:13.5px;font-weight:700;color:var(--sub);box-shadow:0 6px 24px rgba(70,45,20,.07);transition:all .15s}
 #mobile-app .tab.on{background:var(--c1);border-color:var(--c1);color:#fff}
 #mobile-app .wizard h2{font-size:16.5px;font-weight:800;margin-bottom:4px}
@@ -860,7 +957,161 @@ function ReminderModal({ plan, planType = 'domestic', t, lang, meta, onClose }) 
   )
 }
 
-const TABS = ['domestic', 'roaming', 'content']
+const TABS = ['domestic', 'roaming', 'content', 'coverage']
+
+const COV_TECHS = ['5G', '4G', '3G', '2G']
+const COV_RANK = { covered: 0, fringe: 1, likely_none: 2, no_data: 3, host_unknown: 4 }
+const COV_TONE = { covered: 'ok', fringe: 'warn', likely_none: 'bad', no_data: 'mute', host_unknown: 'mute' }
+
+// '2026-12-04T14:09:54+00:00' -> '04.12.2026'
+function covDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '')
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : ''
+}
+
+/* Coverage tab: address (or device location) -> /api/mobile/coverage, shown
+   per carrier through its host network. An estimate from the government
+   registry of active sites, said so under every result. Nothing about the
+   visitor is stored; the beacon carries no address. */
+function CoverageTab({ t, onCarrier, track, initialAddr, onAddr }) {
+  const c = t.cov
+  const [addr, setAddr] = useState(initialAddr || '')
+  const [res, setRes] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(() => Boolean(initialAddr))
+
+  // State is only set in the promise callbacks (safe to call from the effect).
+  const fetchCov = (query) => api.mobileCoverage(query)
+    .then((d) => { setRes(d); setErr('') })
+    .catch((e) => { setRes(null); setErr(c.err[e.message] || c.err.generic) })
+    .finally(() => setBusy(false))
+
+  const run = (query) => {
+    setBusy(true)
+    setErr('')
+    track()
+    fetchCov(query)
+  }
+
+  useEffect(() => {
+    if (initialAddr) { track(); fetchCov({ address: initialAddr }) }
+    // once, for a deep link (?tab=coverage&addr=...)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const submit = (e) => {
+    e.preventDefault()
+    const q = addr.trim()
+    if (!q) return
+    onAddr(q)
+    run({ address: q })
+  }
+
+  const locate = () => {
+    if (!navigator.geolocation) { setErr(c.err.noGeo); return }
+    setBusy(true)
+    setErr('')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setAddr(''); onAddr(''); run({ lat: pos.coords.latitude.toFixed(5), lon: pos.coords.longitude.toFixed(5) }) },
+      () => { setBusy(false); setErr(c.err.locate) },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
+  }
+
+  const dist = (m) => (m < 1000
+    ? c.m.replace('{n}', String(Math.round(m / 10) * 10))
+    : c.km.replace('{n}', (m / 1000).toFixed(1)))
+
+  const rows = res
+    ? Object.entries(res.carriers || {}).sort((a, b) => (COV_RANK[a[1].status] ?? 9) - (COV_RANK[b[1].status] ?? 9))
+    : []
+  const updated = covDate(res && res.data_updated)
+
+  return (
+    <section className="reveal">
+      <h2 className="sec">{c.title}</h2>
+      <p style={{ fontSize: 13, color: 'var(--sub)', fontWeight: 600, marginTop: -6, marginBottom: 12 }}>{c.sub}</p>
+      <div className="card">
+        <form onSubmit={submit} role="search">
+          <label htmlFor="cov-addr" className="cov-lbl">{c.label}</label>
+          <input id="cov-addr" className="cov-in" type="search" value={addr} maxLength={200}
+            placeholder={c.placeholder} autoComplete="street-address" onChange={(e) => setAddr(e.target.value)} />
+          <div className="cov-btns">
+            <button type="submit" className="get" disabled={busy || !addr.trim()}>{c.check}</button>
+            <button type="button" className="cov-ghost" onClick={locate} disabled={busy}>{c.locate}</button>
+          </div>
+        </form>
+        <div className="cov-ex">
+          <span>{c.examples}</span>
+          {c.ex.map((x) => (
+            <button key={x} type="button" disabled={busy} onClick={() => { setAddr(x); onAddr(x); run({ address: x }) }}>{x}</button>
+          ))}
+        </div>
+      </div>
+
+      <div aria-live="polite">
+        {busy && <div className="splash" role="status" style={{ minHeight: 160 }}><div className="spin" aria-hidden="true" /><div style={{ fontWeight: 700 }}>{c.checking}</div></div>}
+        {!busy && err && <div className="card cov-err" role="alert">{err}</div>}
+      </div>
+
+      {!busy && res && (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="cov-where">
+            <div style={{ minWidth: 0 }}>
+              <div className="cov-small">{c.checkedFor}</div>
+              <div className="cov-place"><bdi>{res.address || `${res.lat.toFixed(5)}, ${res.lon.toFixed(5)}`}</bdi></div>
+            </div>
+            <a href={`https://www.openstreetmap.org/?mlat=${res.lat}&mlon=${res.lon}#map=15/${res.lat}/${res.lon}`}
+              target="_blank" rel="noopener noreferrer" className="cov-small" style={{ whiteSpace: 'nowrap', flex: 'none' }}>{c.map}</a>
+          </div>
+          {rows.map(([id, r]) => {
+            const net = r.host_network && res.networks ? res.networks[r.host_network] : null
+            return (
+              <div className="cov-row" key={id}>
+                <div className="cov-head">
+                  <CarrierLogo carrier={id} size={36} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="cov-name"><bdi>{carrierLabel(id)}</bdi></div>
+                    <div className="cov-small">
+                      {r.host_network
+                        ? (r.host_network === id ? c.own : c.on.replace('{net}', carrierLabel(r.host_network)))
+                        : c.unknown}
+                    </div>
+                  </div>
+                  <span className={`cov-pill ${COV_TONE[r.status] || 'mute'}`}>{c.status[r.status] || r.status}</span>
+                </div>
+                {net && (
+                  <div className="cov-techs">
+                    {COV_TECHS.map((tech) => {
+                      const bt = (net.by_tech && net.by_tech[tech]) || {}
+                      const lvl = bt.level || 'not_seen'
+                      return (
+                        <span key={tech} className={`cov-tech ${lvl}`}
+                          title={bt.nearest_m != null ? c.nearest.replace('{d}', dist(bt.nearest_m)) : undefined}>
+                          <b dir="ltr">{tech}</b> {c.level[lvl]}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+                {net && r.status !== 'host_unknown' && (
+                  <button type="button" className="cov-link" onClick={() => onCarrier({ carrier: id })}>
+                    {c.goto.replace('{carrier}', carrierLabel(id))} ↗
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          <p className="cov-small" style={{ marginTop: 10 }}>{c.shared}</p>
+        </div>
+      )}
+
+      {!busy && res && (
+        <p className="cov-note">{c.note} {updated ? c.updated.replace('{d}', updated) + ' ' : ''}{c.source}</p>
+      )}
+    </section>
+  )
+}
 
 export default function MobileComparePage() {
   const [params, setParams] = useSearchParams()
@@ -1012,6 +1263,7 @@ export default function MobileComparePage() {
     api.trackMobile({ type: 'tab_pick', sid, tab: v, src: acq.src, campaign, lang })
     const next = new URLSearchParams(params)
     if (v === 'domestic') next.delete('tab'); else next.set('tab', v)
+    if (v !== 'coverage') next.delete('addr')
     setParams(next, { replace: true })
   }
 
@@ -1406,6 +1658,18 @@ export default function MobileComparePage() {
                 </section>
               )}
             </>
+          )}
+
+          {/* ══ Coverage tab ══════════════════════════════════════════════ */}
+          {tab === 'coverage' && (
+            <CoverageTab t={t} initialAddr={_initParam('addr') || ''}
+              onCarrier={(p) => openCarrier(p, 'coverage')}
+              track={() => api.trackMobile({ type: 'coverage_check', sid, tab: 'coverage', src: acq.src, campaign, lang })}
+              onAddr={(q) => {
+                const next = new URLSearchParams(params)
+                if (q) next.set('addr', q); else next.delete('addr')
+                setParams(next, { replace: true })
+              }} />
           )}
 
           {/* ══ Content-services tab ══════════════════════════════════════ */}

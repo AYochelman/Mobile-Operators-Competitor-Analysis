@@ -2607,6 +2607,7 @@ app.register_blueprint(_setup_bp_mod.bp)
 from api.coverage import (  # noqa: E402,F401
     api_coverage_check,
     api_coverage_status,
+    api_mobile_coverage,
 )
 import api.coverage as _coverage_bp_mod  # noqa: E402
 app.register_blueprint(_coverage_bp_mod.bp)

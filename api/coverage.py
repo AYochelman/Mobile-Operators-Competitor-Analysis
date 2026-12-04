@@ -1,7 +1,14 @@
-"""Coverage check by address - PROTOTYPE. Signed-in users only for now.
+"""Coverage check by address.
 
 The logic and the tower store live in coverage.py (own SQLite file,
 data/coverage.db). Same late-binding scheme as the other blueprints.
+
+Two routes share one handler:
+  /api/coverage/check   dashboard, signed-in users, both sources
+  /api/mobile/coverage  public /mobile-deals page, no auth, gov registry only,
+                        tighter rate limit. Nothing about the visitor is
+                        stored; the typed address only lands in the anonymous
+                        geocode cache (coverage.geocode_cache).
 """
 import app as core  # noqa: E402  (the monolith; imported at its bottom)
 from flask import Blueprint, jsonify, request
@@ -12,16 +19,9 @@ logger = core.logger
 bp = Blueprint("coverage", __name__)
 
 
-@bp.route("/api/coverage/check", methods=["GET"])
-@core.require_auth
-@core.limiter.limit("20 per minute")
-def api_coverage_check():
-    """?address=<free text, Israel>  or  ?lat=..&lon=..   [&source=gov|opencellid]
-    -> per network / per carrier estimate from tower proximity (see coverage.py)."""
+def _check(source):
+    """Shared body: ?address= or ?lat&lon -> coverage.check() JSON response."""
     address = (request.args.get("address") or "").strip()
-    source = request.args.get("source") or "gov"
-    if source not in coverage.SOURCES:
-        return jsonify({"error": f"source must be one of {list(coverage.SOURCES)}"}), 400
     where = None
     if address:
         if len(address) > 200:
@@ -48,6 +48,26 @@ def api_coverage_check():
     if not res["has_data"]:
         return jsonify({**res, "error": "no tower data ingested yet"}), 503
     return jsonify(res)
+
+
+@bp.route("/api/coverage/check", methods=["GET"])
+@core.require_auth
+@core.limiter.limit("20 per minute")
+def api_coverage_check():
+    """?address=<free text, Israel>  or  ?lat=..&lon=..   [&source=gov|opencellid]
+    -> per network / per carrier estimate from tower proximity (see coverage.py)."""
+    source = request.args.get("source") or "gov"
+    if source not in coverage.SOURCES:
+        return jsonify({"error": f"source must be one of {list(coverage.SOURCES)}"}), 400
+    return _check(source)
+
+
+@bp.route("/api/mobile/coverage", methods=["GET"])
+@core.limiter.limit("10 per minute")
+def api_mobile_coverage():
+    """Public twin for the /mobile-deals coverage tab. Government registry only
+    (the OpenCelliD file is CC-BY-SA crowd data and stays dashboard-only)."""
+    return _check("gov")
 
 
 @bp.route("/api/coverage/status", methods=["GET"])
