@@ -28,7 +28,8 @@ def api_esim_compare():
     Same shape as the guest portal minus hotel branding, global providers only."""
     destination = (request.args.get("destination") or core.ISRAEL_HE).strip()
     deals, providers, updated_at = core._assemble_guest_deals(
-        db_path=core._db_path(), destination=destination, include_local=False)
+        db_path=core._db_path(), destination=destination, include_local=False,
+        trip_complete=True)
     # Live FX so the consumer page can show an accurate ₪ headline computed from
     # each deal's native original_price (the stored `price` column uses a stale
     # scrape-time rate and understates by ~20%).
