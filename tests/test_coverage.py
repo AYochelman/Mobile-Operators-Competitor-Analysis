@@ -113,16 +113,29 @@ def test_gov_check_statuses(gov_db):
     c = res["carriers"]
     assert c["rami_levy"]["status"] == "fringe"
     assert c["golan"]["status"] == "likely_none"
-    assert c["mobile019"]["status"] == "host_unknown"
+    assert c["mobile019"]["host_network"] == "partner"
+    assert c["mobile019"]["status"] == "covered"
+    assert c["wecom"]["host_network"] == "cellcom"
+    assert c["xphone"]["host_network"] == "hotmobile"
+    # neptucom: the customer picks partner or pelephone -> best of the two, both listed
+    n = c["neptucom"]
+    assert n["host_choice"] is True and n["host_networks"] == ["partner", "pelephone"]
+    assert n["status"] == "covered" and n["host_network"] == "partner"
+    assert n["per_host"]["pelephone"]["status"] == "fringe"
+    assert "host_choice" not in c["golan"]
     assert "reach_is_modelled" in res["notes"]
     assert res["attribution"].startswith("Ministry of Environmental Protection")
 
 
 def test_host_overrides_from_config(gov_db):
     res = coverage.check(GLAT, GLON, db_path=gov_db,
-                         host_overrides={"mobile019": "partner", "wecom": "not-a-network"})
-    assert res["carriers"]["mobile019"]["status"] == "covered"
-    assert res["carriers"]["wecom"]["status"] == "host_unknown"
+                         host_overrides={"mobile019": "pelephone", "wecom": "not-a-network",
+                                         "xphone": None, "neptucom": ["cellcom"]})
+    c = res["carriers"]
+    assert c["mobile019"]["status"] == "fringe"                  # override applied
+    assert c["wecom"]["host_network"] == "cellcom"               # invalid override ignored
+    assert c["xphone"]["status"] == "host_unknown"               # None = unknown
+    assert c["neptucom"]["host_networks"] == ["cellcom"] and "host_choice" not in c["neptucom"]
 
 
 # ── OpenCelliD source ────────────────────────────────────────────────────

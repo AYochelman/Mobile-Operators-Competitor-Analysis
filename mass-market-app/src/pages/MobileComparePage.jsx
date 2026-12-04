@@ -88,6 +88,7 @@ const T = {
       level: { strong: 'חזק', ok: 'סביר', fringe: 'בשוליים', not_seen: 'לא נמצא' },
       own: 'רשת עצמאית',
       on: 'על רשת {net}',
+      choice: 'על רשת {nets}, לבחירה בהצטרפות', or: ' או ',
       unknown: 'המפעיל לא פרסם על איזו רשת הוא פועל, לכן אין לנו הערכה',
       nearest: 'אתר קרוב: {d}',
       m: '{n} מ׳', km: '{n} ק״מ',
@@ -257,6 +258,7 @@ const T = {
       level: { strong: 'Strong', ok: 'OK', fringe: 'Edge', not_seen: 'Not found' },
       own: 'Own network',
       on: 'On the {net} network',
+      choice: 'On the {nets} network, chosen at sign-up', or: ' or ',
       unknown: 'The carrier has not published which network it uses, so there is no estimate',
       nearest: 'Nearest site: {d}',
       m: '{n} m', km: '{n} km',
@@ -1077,10 +1079,17 @@ function CoverageTab({ t, onCarrier, track, initialAddr, onAddr }) {
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="cov-name"><bdi>{carrierLabel(id)}</bdi></div>
                     <div className="cov-small">
-                      {r.host_network
+                      {r.host_choice
+                        ? c.choice.replace('{nets}', r.host_networks.map(carrierLabel).join(c.or))
+                        : r.host_network
                         ? (r.host_network === id ? c.own : c.on.replace('{net}', carrierLabel(r.host_network)))
                         : c.unknown}
                     </div>
+                    {r.host_choice && r.per_host && (
+                      <div className="cov-small">
+                        {r.host_networks.map((h) => `${carrierLabel(h)}: ${c.status[r.per_host[h]?.status] || ''}`).join(' · ')}
+                      </div>
+                    )}
                   </div>
                   <span className={`cov-pill ${COV_TONE[r.status] || 'mute'}`}>{c.status[r.status] || r.status}</span>
                 </div>
