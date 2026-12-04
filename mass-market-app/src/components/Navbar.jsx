@@ -111,6 +111,13 @@ function ProfileMenu({ user, isAdmin, isSuperAdmin, signOut, workspace }) {
                 <span>{tt('עמוד סלולר (B2C)', 'Mobile page (B2C)')}</span>
                 <span className="opacity-50">↗</span>
               </button>
+              <button
+                onClick={() => { setOpen(false); window.open('/us-plans', '_blank', 'noopener') }}
+                className={itemCls}
+              >
+                <span>US plan compare</span>
+                <span className="opacity-50">↗</span>
+              </button>
               <button onClick={() => go('/admin/esim')} className={itemCls}>{tt('דשבורד eSIM (B2C)', 'eSIM dashboard (B2C)')}</button>
               <button onClick={() => go('/admin/mobile-subscribers')} className={itemCls}>{tt('מנויי תזכורות (B2C)', 'Reminder subscribers (B2C)')}</button>
               <button onClick={() => go('/admin/deals')} className={itemCls}>{tt('סטטוס ספקים', 'Provider status')}</button>

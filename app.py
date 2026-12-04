@@ -2610,6 +2610,13 @@ from api.coverage import (  # noqa: E402,F401
 )
 import api.coverage as _coverage_bp_mod  # noqa: E402
 app.register_blueprint(_coverage_bp_mod.bp)
+from api.us import (  # noqa: E402,F401
+    api_us_compare,
+    api_us_coverage,
+    api_us_event,
+)
+import api.us as _us_bp_mod  # noqa: E402
+app.register_blueprint(_us_bp_mod.bp)
 
 
 if __name__ == "__main__":

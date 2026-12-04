@@ -72,6 +72,9 @@ twa/node_modules/
 # listings collected by shopify_catalog.collect() (rebuilt twice a day)
 data/shopify_cache/
 
+# US coverage build cache (FCC + Census downloads, scripts/build_us_coverage.py)
+data/us_coverage_cache/
+
 # Agent team: private outputs (provider mail, finance, reports)
 ops/providers/*
 ops/finance/*

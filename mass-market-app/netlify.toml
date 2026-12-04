@@ -153,6 +153,11 @@
   status = 200
 
 [[redirects]]
+  from = "/us-plans"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
   from = "/news"
   to = "/index.html"
   status = 200
