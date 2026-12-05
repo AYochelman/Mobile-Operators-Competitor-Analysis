@@ -3,7 +3,7 @@
  * of the Israeli dashboard / eSIM / landing code or public files - so the US
  * domain cannot expose the Israeli product at any path.
  *
- *   npm run build:us          (US_SITE_ORIGIN / US_BRAND / US_API_URL from the env)
+ *   npm run build:us          (static; US_SITE_ORIGIN / US_BRAND / US_API_URL from the env)
  *   npm run dev:us            (local preview, API via the Vite proxy -> :5000)
  *
  * envDir points at us-site/, which holds no .env file: the root .env (dev
@@ -52,12 +52,14 @@ const usHeaders = (api) => ({
   },
 })
 
-// The live API edge (same as deploy-frontend.yml's default). Override with US_API_URL.
-const DEFAULT_API = 'https://terra-nonrestrained-overpiteously.ngrok-free.dev'
-
+// A production build is STATIC by default: plans + coverage are files baked by
+// scripts/export_us_static.py (run by `npm run build:us` after vite), so the
+// public site never calls the box at home. Set US_API_URL to build an API-backed
+// bundle instead (e.g. to keep the usage beacon); dev (`dev:us`) uses the proxy.
 export default defineConfig(({ command }) => {
   const env = process.env
-  const api = env.US_API_URL ?? (command === 'serve' ? '' : DEFAULT_API)
+  const api = env.US_API_URL ?? ''
+  const isStatic = command === 'build' && !api
   return {
     root: r('./us-site'),
     envDir: r('./us-site'),
@@ -67,6 +69,7 @@ export default defineConfig(({ command }) => {
       'import.meta.env.VITE_API_URL': JSON.stringify(api),
       'import.meta.env.VITE_DEV_API_KEY': JSON.stringify(''),
       'import.meta.env.VITE_US_STANDALONE': JSON.stringify('true'),
+      'import.meta.env.VITE_US_STATIC': JSON.stringify(isStatic ? 'true' : 'false'),
       'import.meta.env.VITE_US_SITE_ORIGIN': JSON.stringify(env.US_SITE_ORIGIN ?? (command === 'serve' ? '' : 'https://usplancompare.com')),
       'import.meta.env.VITE_US_BRAND': JSON.stringify(env.US_BRAND || ''),
     },

@@ -86,3 +86,4 @@ ops/board.md
 
 # coverage prototype (OpenCelliD download cache)
 data/coverage_cache/
+data/us_price_check_state.json
