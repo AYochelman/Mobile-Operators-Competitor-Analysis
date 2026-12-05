@@ -39,9 +39,14 @@ const num = (s) => parseFloat(String(s).replace(/,/g, ''))
 
 // Monthly charges, most to least reliable. "Total due" can include a past
 // balance or a one-off, so this month's charges win when the bill shows them.
+// "Monthly charges" comes after the totals: on a Verizon bill it is the plan
+// subtotal BEFORE surcharges and taxes ("Monthly Charges $192.99" vs
+// "Total Current Charges $213.71"), and taxes are subtracted from the total later.
+// \s* after "total": scanned bills drop the space ("TotalCurrent Charges").
 const TOTAL_PATTERNS = [
-  /(?:total\s+)?(?:current|this\s+month'?s?|monthly)\s+charges?\s*(?:total)?[^$\d\n]{0,25}/i,
-  /total\s+(?:new\s+)?charges?\s*(?:this\s+(?:month|period|bill))?[^$\d\n]{0,25}/i,
+  /(?:total\s*)?(?:current|this\s+month'?s?)\s+charges?\s*(?:total)?[^$\d\n]{0,25}/i,
+  /total\s*(?:new\s+)?charges?\s*(?:this\s+(?:month|period|bill))?[^$\d\n]{0,25}/i,
+  /monthly\s+charges?\s*(?:total)?[^$\d\n]{0,25}/i,
   /(?:new\s+)?balance\s+due[^$\d\n]{0,25}/i,
   /total\s+(?:amount\s+)?due[^$\d\n]{0,25}/i,
   /amount\s+due[^$\d\n]{0,25}/i,
@@ -84,7 +89,8 @@ function pickTotal(text) {
 function pickLines(text) {
   // an explicit count wins: "4 lines", "Lines (4)", "Number of lines: 4"
   // (same line only, and never the cents of an amount such as "$105.00\nLines")
-  const explicitRe = /(?:(?<![.,$\d])\b(\d{1,2})[ \t]+(?:phone[ \t]+|voice[ \t]+|wireless[ \t]+)?lines?\b)|(?:lines?[ \t]*[(:][ \t]*(\d{1,2}))/gi
+  // ("Total bill for 4 phones" on older Verizon bills)
+  const explicitRe = /(?:(?<![.,$\d])\b(\d{1,2})[ \t]+(?:(?:phone[ \t]+|voice[ \t]+|wireless[ \t]+)?lines?|(?:mobile[ \t]+|cell[ \t]+)?phones)\b)|(?:lines?[ \t]*[(:][ \t]*(\d{1,2}))/gi
   for (const m of text.matchAll(explicitRe)) {
     const n = parseInt(m[1] || m[2], 10)
     if (n >= 1 && n <= 12) return n
@@ -138,6 +144,12 @@ function pickDataGb(text) {
     if (/allowance|limit|includes?|plan\b|hotspot|up\s+to|priority/.test(lead) && !/used|usage/.test(lead + tail)) continue
     let gb = num(raw)
     if (unit === 'MB') gb /= 1024
+    if (gb > 0 && gb <= 2000 && (best == null || gb > best)) best = gb
+  }
+  // unit word before the number: "Gigabyte Usage 2.000", "Megabyte Usage 850"
+  for (const m of text.matchAll(/\b(giga|mega)bytes?\s+usage[^\n\d]{0,25}?(\d{1,4}(?:,\d{3})*(?:\.\d+)?)/gi)) {
+    let gb = num(m[2])
+    if (m[1].toLowerCase() === 'mega') gb /= 1024
     if (gb > 0 && gb <= 2000 && (best == null || gb > best)) best = gb
   }
   return best == null ? null : Math.round(best * 10) / 10

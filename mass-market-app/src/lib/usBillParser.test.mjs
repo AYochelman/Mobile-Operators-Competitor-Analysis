@@ -114,6 +114,29 @@ test('a home internet bill is recognised as not a phone bill', () => {
   assert.equal(parseBillText(VERIZON).kind, 'mobile')
 })
 
+// Older scanned Verizon layout (OCR quirks kept: missing spaces, "Verlzon")
+const VERIZON_OLD = `Monthly Charges $192.99
+Verlzon Wireless' Surcharges
+and Other Charges & Credits $7.06
+Taxes, Governmental Surcharges &Fees $13.66
+TotalCurrent Charges $213.71
+TotalCharges Due by December 11,2013 $ 213.71
+Total bill for 4 phones must be prorated
+Verizon Wireless
+SHARE EVERY UNL TLK&TXT 2GB
+Data
+Gigabyte Usage gigabytes! 2.000
+SAMPLE CITY, GA 30101`
+
+test('older verizon: total current charges, phone count, unit-first usage', () => {
+  const r = parseBillText(VERIZON_OLD)
+  assert.equal(r.carrier, 'verizon')
+  assert.equal(r.total, 213.71) // not the pre-tax "Monthly Charges"
+  assert.equal(r.lines, 4)
+  assert.equal(r.taxes, 13.66)
+  assert.equal(r.dataGb, 2)
+})
+
 test('unrelated text reads nothing', () => {
   const r = parseBillText('Hello world, this is not a phone bill.')
   assert.deepEqual(r.found, [])
