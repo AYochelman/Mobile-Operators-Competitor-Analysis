@@ -982,7 +982,12 @@ function BillCard({ plans, carriers, carriersById, onApply }) {
       const r = parseBillText(text)
       if (r.kind === 'home') {
         setBill(EMPTY_BILL); setFound([]); setStatus('error')
-        setMsg('This looks like a home internet or TV bill, not a phone bill. Cable companies such as Xfinity and Spectrum send the mobile bill separately (download it from your mobile account), or type the numbers below.')
+        setMsg('This looks like a home internet, TV or home phone bill, not a cell phone bill. Cable companies such as Xfinity and Spectrum send the mobile bill separately (download it from your mobile account), or type the numbers below.')
+        return
+      }
+      if (r.kind === 'other') {
+        setBill(EMPTY_BILL); setFound([]); setStatus('error')
+        setMsg('This does not look like a bill: we found no amount due. Upload the monthly statement from your carrier account (not a price list or an agreement), or type the numbers below.')
         return
       }
       setBill({
