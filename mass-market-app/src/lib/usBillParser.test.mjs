@@ -137,6 +137,48 @@ test('older verizon: total current charges, phone count, unit-first usage', () =
   assert.equal(r.dataGb, 2)
 })
 
+// AT&T first page: summary table + usage summary + remittance address
+const ATT = `Account number: 000000000
+AT&T MOBILITY
+PO Box 6416
+Carol Stream, IL 60197-6416
+Total services $195.69
+Total due $195.69
+Monthly charges
+Plan Equipment
+Company
+fees &
+surcharges
+Government
+fees
+& taxes Total
+508.579. 1212
+2 $50.00 - $4.06 $1.92 $55.98
+508.873. 3434
+3 $50.00 $27.78 $4.05 $1.91 $83.74
+508.873. 5656
+3 $50.00 - $4.06 $1.91 $55.97
+Total $150.00 $27.78 $12.17 $5.74 $195.69
+Usage summary (Oct 03 - Nov 02)
+Number User Data (allowance) Text (allowance) Talk (allowance)
+508.579. 1212 3.05GB (unlimited) 247 (unlimited) 524 (unlimited)
+508.873. 3434 11.68GB (unlimited) 477 (unlimited) 556 (unlimited)
+27.30GB (unlimited) 79 (unlimited) 165 (unlimited)
+Phone, 508.579. 1212
+Monthly charges Nov 03 - Dec 02
+1. Unlimited Elite - 3 Lines $60.00`
+
+test('at&t: summary table columns, usage summary, remittance zip skipped', () => {
+  const r = parseBillText(ATT)
+  assert.equal(r.carrier, 'att')
+  assert.equal(r.lines, 3)
+  assert.equal(r.total, 195.69)
+  assert.equal(r.device, 27.78) // Equipment column
+  assert.equal(r.taxes, 17.91) // company surcharges + government taxes, not a phone number
+  assert.equal(r.dataGb, 42) // 3.05 + 11.68 + 27.30
+  assert.equal(r.zip, null) // only AT&T's PO Box address is on this page
+})
+
 test('unrelated text reads nothing', () => {
   const r = parseBillText('Hello world, this is not a phone bill.')
   assert.deepEqual(r.found, [])
