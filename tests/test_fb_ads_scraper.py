@@ -408,3 +408,45 @@ def test_2026_11_29_ids_are_registered_everywhere():
     assert "fb_must_not_miss" in ADV
     assert "fb_must_not_miss" in db.AUTO_SCRAPED_RESELLER_IDS
     assert "fb_must_not_miss" in notifier.RESELLER_NAMES
+
+
+# --- Neptucom's 2026-11-23 copy (Ad Library, 2026-11-30): the SwellWave 49 ₪ ad
+# ended and the running ads quote "מ-39 ₪ לחודש" with no "החל".
+NEPTUCOM_FROM_39 = """ממומן
+מתניידים לנפטוקום, והחו״ל כבר כלול במחיר המנוי. גלישה ושיחות ב-120 יעדים, בלי לקנות חבילה או eSIM לפני כל טיסה. מחיר קבוע לכל החיים.
+מתניידים אונליין? מקבלים 5GB גלישה נוספת לשנה שלמה.
+NEPTUCOM.COM
+קו ישראלי עם חו״ל כלול, מ-39 ₪ לחודש
+מתניידים אונליין ומקבלים 5GB נוספים לשנה
+לפרטים"""
+NEPTUCOM_BRAND = """ממומן
+נפטוקום – סלולרי לישראלים שטסים.
+NEPTUCOM.COM
+מתניידים לנפטוקום אונליין
+Neptucom נפטוקום חברת טלקום בינלאומית, חלוצת טכנולוגיית ה-eSIM בישראל. מבחר חבילות קווי סלולר גלישה, שיחות בארץ ובחו"ל במחירים משתלמים!
+מידע נוסף"""
+
+
+def test_neptucom_bare_from_price():
+    adv = ADV["fb_neptucom"]
+    body = _body(adv["page_name"], NEPTUCOM_NO_PRICE, NEPTUCOM_BRAND, NEPTUCOM_FROM_39)
+    plans = f.plans_from_body(adv, body, "u")
+    assert len(plans) == 1
+    p = plans[0]
+    assert (p["carrier"], p["price"], p["data_gb"], p["minutes"]) == ("neptucom", 39.0, None, None)
+    # same key as the SwellWave row, so the price move UPSERTs in place
+    assert p["plan_name"] == NO_GB + " – קו בודד – קמפיין פייסבוק"
+    assert any("החל מ-" in e for e in p["extras"])
+    assert "מחיר קבוע לכל החיים" in p["extras"]
+    assert "גלישה ושיחות ב-120 יעדים" in p["extras"]
+    assert "הטבה למתניידים אונליין: 5GB גלישה נוספת לשנה" in p["extras"]
+
+
+def test_bare_from_price_is_not_a_comparison():
+    # "יותר מ-" / "פחות מ-" compare with someone else's price, they are not an offer
+    assert f.parse_offers("משלמים יותר מ-200 ₪ לחודש על חבילות חו\"ל?", roaming=True) == []
+    assert f.parse_offers("שלמו פחות מ-50 ₪ לחודש", allow_no_gb=True) == []
+    # without allow_no_gb a GB-less "from" price is still ignored
+    assert f.parse_offers("חבילות מ-39 ₪ לחודש") == []
+    o = f.parse_offers("100GB מ-29 ₪ לחודש")
+    assert [(x["data_gb"], x["price"], x["from_price"]) for x in o] == [(100, 29.0, True)]
