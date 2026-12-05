@@ -55,7 +55,7 @@
 
     <article data-lang="he">
       <h1>מדיניות פרטיות</h1>
-      <div class="updated">עדכון אחרון: 4 בדצמבר 2026</div>
+      <div class="updated">עדכון אחרון: 5 בדצמבר 2026</div>
       <div class="tldr"><b>בקצרה:</b> עמודי ההשוואה של MOCA עובדים בלי הרשמה ובלי חשבון, ואיננו אוספים בהם שם, אימייל או טלפון אלא אם מסרתם אותם מיוזמתכם (לתזכורות או לפנייה). נתוני השימוש נשמרים בצורה אנונימית: כתובת ה-IP נשמרת רק כגיבוב חד-כיווני. מידע מועבר לספקי משנה רק לצורך הפעלת השירות, ומחיקה או הסרה מדיוור אפשריות בכל עת. מסירת מידע היא תמיד מרצון ואינה נדרשת על פי חוק.</div>
 
       <h2>1. מי אנחנו ועל מה חלה המדיניות</h2>
@@ -88,6 +88,16 @@
         <li><b>סימון "פרסומת":</b> הודעה שמציגה הצעות של מפעילים אחרים היא "דבר פרסומת" לפי סעיף 30א לחוק התקשורת, ולכן נושא ההודעה מתחיל במילה "פרסומת" וההודעה כוללת את פרטי השולח.</li>
         <li><b>הסרה:</b> בכל הודעה יש קישור הסרה. הסרה מוחקת את כל התזכורות שנרשמו יחד איתה, ללא עלות. אפשר גם לכתוב לנו.</li>
         <li><b>ספקי המשלוח:</b> מיילים נשלחים דרך Resend (ובגיבוי SendGrid); הודעות וואטסאפ נשלחות דרך שירות Green API אל תשתית WhatsApp (Meta). לצורך המשלוח, המספר שמסרתם מועבר לספק ונבדק מולו האם הוא רשום בוואטסאפ.</li>
+      </ul>
+
+      <h2>5א. ניתוח חשבון סלולרי (השוואת חבילות הסלולר)</h2>
+      <p>בלשונית "ניתוח חשבון" אפשר להעלות צילום או קובץ PDF של חשבון סלולרי, בהסכמה מפורשת שניתנת בתיבת סימון לפני השליחה. כך זה עובד:</p>
+      <ul>
+        <li><b>קריאה בלבד:</b> הקובץ נשלח מהשרת שלנו לשירות Claude של Anthropic, שקורא ממנו רק את פרטי התוכנית: מפעיל, מחירים והנחות, נפח גלישה, שימוש, תוספות, תשלומי מכשיר וחיובי חו"ל. ההנחיות לשירות ומבנה התשובה אינם כוללים שם, כתובת, מספר טלפון, תעודת זהות, מספר לקוח או חשבון ופרטי תשלום, ומספרים ארוכים וכתובות אימייל מסוננים מהתשובה לפני שהיא מוצגת.</li>
+        <li><b>הקובץ לא נשמר אצלנו:</b> הקובץ נמצא בזיכרון השרת רק לאורך הבקשה, ואינו נכתב לדיסק או למסד הנתונים. נשמר גם אירוע שימוש אנונימי (שבוצעה בדיקה, אם הצליחה ומי המפעיל), כמו שאר אירועי עמודי ההשוואה.</li>
+        <li><b>סטטיסטיקה אנונימית:</b> פרטי התוכנית שנקראו מהחשבון (או שהוזנו ידנית) נשמרים בלי שום פרט מזהה, כדי לחשב נתונים מצרפיים על השוק, למשל כמה משלם קו ממוצע ואילו מסלולים נפוצים: מפעיל, חודש החשבון, מספר הקווים, שם המסלול, מחירים והנחות, נפח ושימוש, סוג הקו, שמות התוספות וסכומיהן, תשלומי מכשיר, חיובי חו"ל, וההמלצה שקיבלתם. נשמר רק התאריך, בלי שעה, ולא נשמרים כתובת IP, מזהה דפדפן או מכשיר, ולא שום נתון שמקשר את הרשומה אליכם או לאירועי השימוש. אם תתקנו את הקריאה באותו ביקור, התיקון מחליף את הרשומה; האפשרות הזו נמחקת אחרי כמה שעות, ומאותו רגע אין דרך לאתר רשומה של אדם מסוים, ולכן גם אי אפשר למחוק אותה לפי בקשה. הנתונים משמשים לניתוח פנימי ולפרסום נתונים מצרפיים בלבד, לעולם לא ברמת חשבון בודד.</li>
+        <li><b>אצל Anthropic:</b> לפי תנאי השירות המסחריים שלה, Anthropic אינה משתמשת בתוכן ה-API לאימון מודלים, ועשויה לשמור אותו לפרק זמן מוגבל לפי תנאיה (למשל לצורך מניעת שימוש לרעה).</li>
+        <li><b>אפשר בלי העלאה:</b> אפשר להזין את הפרטים ידנית; במקרה כזה שום קובץ לא נשלח. אפשר גם להסתיר בצילום שם, מספרים ופרטי תשלום, וזה לא משנה את התוצאה.</li>
       </ul>
 
       <h2>6. פניות מבתי מלון (טופס בעמוד /hotels)</h2>
@@ -123,7 +133,7 @@
           <tr><td>Resend, SendGrid</td><td>שליחת מיילים</td><td>כתובת אימייל ותוכן ההודעה</td></tr>
           <tr><td>Green API / WhatsApp (Meta)</td><td>שליחת הודעות וואטסאפ</td><td>מספר טלפון ותוכן ההודעה</td></tr>
           <tr><td>Telegram</td><td>ערוץ התראות פנימי של המפעיל</td><td>פרטי פניות מבתי מלון (סעיף 6) ודיווחי מערכת</td></tr>
-          <tr><td>Anthropic</td><td>עוזר AI (פלטפורמה עסקית)</td><td>תוכן השאלה בצ'אט ונתוני שוק</td></tr>
+          <tr><td>Anthropic</td><td>עוזר AI (פלטפורמה עסקית) וקריאת חשבון בניתוח חשבון (סעיף 5א)</td><td>תוכן השאלה בצ'אט ונתוני שוק; קובץ החשבון שהועלה, לקריאה בלבד</td></tr>
           <tr><td>OpenStreetMap Foundation (Nominatim)</td><td>איתור כתובת בבדיקת הכיסוי</td><td>הכתובת שהוקלדה (נשלחת מהשרת שלנו, לא מהדפדפן שלכם)</td></tr>
           <tr><td>Google (Drive)</td><td>גיבוי תפעולי של מסד הנתונים</td><td>עותקי גיבוי של הנתונים המפורטים במדיניות זו, בחשבון מאובטח של המפעיל</td></tr>
           <tr><td>ספקי eSIM ומפעילים, רשת השותפים Impact</td><td>המעבר לאתר הספק בלחיצה על קישור</td><td>הרשת והספק עשויים להציב עוגיות לשיוך העמלה; הרכישה עצמה כפופה למדיניות הספק</td></tr>
@@ -138,6 +148,8 @@
         <tbody>
           <tr><td>אירועי שימוש אנונימיים ולחיצות על קישורים (עמודי ההשוואה ופורטלי האורחים)</td><td>עד 13 חודשים, ואז נמחקים אוטומטית</td></tr>
           <tr><td>כתובות שהוקלדו בבדיקת הכיסוי (מטמון אנונימי)</td><td>עד 90 יום</td></tr>
+          <tr><td>קובצי חשבון שהועלו לניתוח חשבון</td><td>לא נשמרים כלל; הקובץ נמחק מהזיכרון בסיום הבקשה</td></tr>
+          <tr><td>פרטי התוכנית מניתוח חשבון, כסטטיסטיקה אנונימית (סעיף 5א)</td><td>ללא הגבלת זמן; הנתונים אינם מזהים ואינם ניתנים לקישור לאדם</td></tr>
           <tr><td>מנויי התראות דחיפה</td><td>עד לביטול, או עד שהדפדפן מבטל את המנוי</td></tr>
           <tr><td>תזכורות במייל/וואטסאפ (כולל תיעוד ההסכמה)</td><td>עד להסרה; תזכורות שהסתיימו נמחקות תוך 90 יום</td></tr>
           <tr><td>פניות מבתי מלון</td><td>עד 24 חודשים ממועד הפנייה</td></tr>
@@ -176,7 +188,7 @@
 
     <article data-lang="en" hidden>
       <h1>Privacy Policy</h1>
-      <div class="updated">Last updated: December 4, 2026</div>
+      <div class="updated">Last updated: December 5, 2026</div>
       <div class="tldr"><b>In short:</b> MOCA's comparison pages work with no sign-up and no account, and we do not collect your name, email or phone unless you choose to give them to us (for reminders or an enquiry). Usage data is kept anonymously: IP addresses are stored only as a one-way hash. Data goes to sub-processors only to run the service, and deletion or unsubscribing is possible at any time. Providing data is always voluntary and never required by law.</div>
 
       <h2>1. Who we are and what this policy covers</h2>
@@ -209,6 +221,16 @@
         <li><b>"Advertisement" label:</b> a message presenting other carriers' offers is advertising under section 30A of the Israeli Communications Law, so its subject starts with the word "פרסומת" (advertisement) and it carries the sender's details.</li>
         <li><b>Unsubscribe:</b> every message has an unsubscribe link. It deletes every reminder registered with it, free of charge. You can also write to us.</li>
         <li><b>Delivery providers:</b> email is sent via Resend (SendGrid as fallback); WhatsApp messages via the Green API service onto WhatsApp (Meta) infrastructure. For delivery, the number you gave is passed to the provider and checked against WhatsApp registration.</li>
+      </ul>
+
+      <h2>5a. Mobile bill check (Israeli mobile-plan comparison)</h2>
+      <p>On the "Bill check" tab you can upload a photo or PDF of a mobile bill, with explicit consent given in a checkbox before sending. This is how it works:</p>
+      <ul>
+        <li><b>Read only:</b> our server sends the file to Anthropic's Claude service, which reads only the plan details: carrier, prices and discounts, data allowance, usage, add-ons, device installments and roaming charges. The instructions to the service and the answer format exclude names, addresses, phone numbers, ID numbers, customer or account numbers and payment details, and long numbers and email addresses are filtered out of the answer before it is shown.</li>
+        <li><b>The file is not stored by us:</b> the file stays in server memory only for the duration of the request and is never written to disk or to the database. We also keep an anonymous usage event (that a check ran, whether it succeeded and which carrier), like the other comparison-page events.</li>
+        <li><b>Anonymous statistics:</b> the plan details read from the bill (or typed in) are kept without any identifying detail, to compute aggregate market figures such as what an average line costs and which plans are common: carrier, billing month, number of lines, plan name, prices and discounts, allowance and usage, line type, add-on names and amounts, device installments, roaming charges, and the recommendation you got. Only the date is kept, not the time, and no IP address, browser or device identifier, or anything else that links the record to you or to the usage events. If you correct the reading during the same visit, the correction replaces the record; that link is erased after a few hours, after which no one can find a particular person's record, so it also cannot be deleted on request. The data is used for internal analysis and for publishing aggregate figures only, never at the level of a single bill.</li>
+        <li><b>At Anthropic:</b> under its commercial terms Anthropic does not train models on API content, and may keep it for a limited period under its terms (for example to prevent misuse).</li>
+        <li><b>No upload needed:</b> the details can be typed in by hand, in which case no file is sent. Names, numbers and payment details can also be covered in the photo without changing the result.</li>
       </ul>
 
       <h2>6. Hotel enquiries (the form on /hotels)</h2>
@@ -244,7 +266,7 @@
           <tr><td>Resend, SendGrid</td><td>Email delivery</td><td>Email address and message content</td></tr>
           <tr><td>Green API / WhatsApp (Meta)</td><td>WhatsApp delivery</td><td>Phone number and message content</td></tr>
           <tr><td>Telegram</td><td>Operator's internal notification channel</td><td>Hotel enquiry details (section 6) and system reports</td></tr>
-          <tr><td>Anthropic</td><td>AI assistant (business platform)</td><td>Chat question text and market data</td></tr>
+          <tr><td>Anthropic</td><td>AI assistant (business platform) and reading bills in the bill check (section 5a)</td><td>Chat question text and market data; the uploaded bill file, for reading only</td></tr>
           <tr><td>OpenStreetMap Foundation (Nominatim)</td><td>Address lookup for the coverage check</td><td>The typed address (sent from our server, not from your browser)</td></tr>
           <tr><td>Google (Drive)</td><td>Operational backup of the database</td><td>Backup copies of the data described in this policy, in the operator's secured account</td></tr>
           <tr><td>eSIM providers and carriers, the Impact affiliate network</td><td>The click-through to a provider's site</td><td>The network and provider may set cookies to attribute the commission; the purchase itself is under the provider's policy</td></tr>
@@ -259,6 +281,8 @@
         <tbody>
           <tr><td>Anonymous usage events and link clicks (comparison pages and guest portals)</td><td>Up to 13 months, then deleted automatically</td></tr>
           <tr><td>Addresses typed into the coverage check (anonymous cache)</td><td>Up to 90 days</td></tr>
+          <tr><td>Bill files uploaded to the bill check</td><td>Not stored at all; the file is dropped from memory when the request ends</td></tr>
+          <tr><td>Plan details from the bill check, as anonymous statistics (section 5a)</td><td>No time limit; the data does not identify and cannot be linked to a person</td></tr>
           <tr><td>Push-alert subscriptions</td><td>Until cancelled, or until the browser revokes the subscription</td></tr>
           <tr><td>Email/WhatsApp reminders (including the consent record)</td><td>Until unsubscribed; finished reminders are deleted within 90 days</td></tr>
           <tr><td>Hotel enquiries</td><td>Up to 24 months from the enquiry</td></tr>
