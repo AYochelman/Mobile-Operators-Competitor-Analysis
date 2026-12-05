@@ -161,14 +161,21 @@ export function parseBillText(text) {
     zip: pickZip(t),
   }
   out.found = Object.keys(out).filter((k) => out[k] != null)
+  // Cable companies (Xfinity, Spectrum) send home internet / TV on one bill and
+  // mobile on another. A bill full of internet / TV terms with no phone lines
+  // and no data usage is not a phone bill: its total must not be compared.
+  const homeTerms = (t.match(/\binternet\b|wi-?fi\b|\bmbps\b|tv\s+box|streaming\s+tv|\bcable\b|broadband|\bmodem\b|\bgateway\b|\bxfi\b/gi) || []).length
+  out.kind = homeTerms >= 3 && out.lines == null && out.dataGb == null ? 'home' : 'mobile'
   return out
 }
 
-/** Text of a PDF File, extracted locally with pdf.js (loaded on first use). */
+/** Text of a PDF File, extracted locally with pdf.js (loaded on first use).
+ *  The LEGACY build on purpose: pdf.js 5's default build needs features only
+ *  the newest browsers have, and failed on a regular desktop Chrome (2026-12-05). */
 export async function extractPdfText(file, { maxPages = 12 } = {}) {
   const [pdfjs, worker] = await Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    import('pdfjs-dist/legacy/build/pdf.mjs'),
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
   ])
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise

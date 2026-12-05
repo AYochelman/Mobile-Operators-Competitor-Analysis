@@ -980,6 +980,11 @@ function BillCard({ plans, carriers, carriersById, onApply }) {
         setStatus('error'); setMsg('This PDF has no readable text (it may be a scan or a photo). Type the numbers below instead.'); return
       }
       const r = parseBillText(text)
+      if (r.kind === 'home') {
+        setBill(EMPTY_BILL); setFound([]); setStatus('error')
+        setMsg('This looks like a home internet or TV bill, not a phone bill. Cable companies such as Xfinity and Spectrum send the mobile bill separately (download it from your mobile account), or type the numbers below.')
+        return
+      }
       setBill({
         carrier: r.carrier && carriersById[r.carrier] ? r.carrier : '',
         lines: fmtField(r.lines), total: fmtField(r.total), device: fmtField(r.device),
@@ -991,6 +996,8 @@ function BillCard({ plans, carriers, carriersById, onApply }) {
         ? 'We filled in what we could read (marked ✓). Check every number against your bill.'
         : 'We could not find the numbers in this bill. Type them in below.')
     } catch (e) {
+      // the reason only (never the bill's content), for support
+      console.warn('Bill reader failed:', e?.name, e?.message)
       setStatus('error')
       setMsg(e?.name === 'PasswordException'
         ? 'This PDF is password-protected. Save a copy without a password, or type the numbers below.'
