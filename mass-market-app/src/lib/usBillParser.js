@@ -34,7 +34,9 @@ const CARRIER_PATTERNS = [
 // A brand name inside one of these is the parent company, not the carrier.
 const PARENT_OF = { metro: 'tmobile', visible: 'verizon', total_wireless: 'verizon', straight_talk: 'verizon', cricket: 'att' }
 
-const MONEY = String.raw`\$?\s?(\d{1,4}(?:,\d{3})*\.\d{2})`
+// Same line only, and never the start of a longer number: "& taxes Total\n508.579. 1212"
+// (an AT&T phone number on the next line) once read as $508.57 of taxes.
+const MONEY = String.raw`\$?[ \t]?(\d{1,4}(?:,\d{3})*\.\d{2})(?![\d.])`
 const num = (s) => parseFloat(String(s).replace(/,/g, ''))
 
 // Monthly charges, most to least reliable. "Total due" can include a past
@@ -131,6 +133,44 @@ function pickTaxes(text) {
   return v > 0 && v < 1000 ? v : null
 }
 
+/* AT&T's first page is a table: a header (Plan | Equipment | Company fees &
+ * surcharges | Government fees & taxes | Total) and a "Total" row of amounts
+ * whose last one is the sum of the others. Columns follow the order the header
+ * words appear in. Returns { device, taxes } or null. */
+function pickSummaryTable(text) {
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*total\b[^$\d]*((?:\$?\d{1,4}(?:,\d{3})*\.\d{2}\s+|-\s+){3,6}\$?\d{1,4}(?:,\d{3})*\.\d{2})\s*$/i.exec(lines[i])
+    if (!m) continue
+    const cells = m[1].trim().split(/\s+/).map((c) => (c === '-' ? 0 : num(c.replace('$', ''))))
+    const total = cells.pop()
+    if (Math.abs(cells.reduce((a, b) => a + b, 0) - total) > 0.05) continue
+    const header = lines.slice(Math.max(0, i - 40), i).join(' ').toLowerCase()
+    const cols = [
+      ['plan', /\bplan\b/], ['equipment', /equipment|device/], ['surcharges', /surcharges/], ['taxes', /taxes/],
+    ].map(([k, re]) => [k, header.search(re)]).filter(([, at]) => at >= 0).sort((a, b) => a[1] - b[1])
+    if (cols.length !== cells.length || !cols.some(([k]) => k === 'taxes')) continue
+    const v = Object.fromEntries(cols.map(([k], j) => [k, cells[j]]))
+    const r2 = (x) => Math.round(x * 100) / 100
+    return { device: v.equipment > 0 ? r2(v.equipment) : null, taxes: r2((v.surcharges || 0) + v.taxes) }
+  }
+  return null
+}
+
+/* A "Usage summary" table lists each line's data ("3.05GB (unlimited)"):
+ * the account's usage is their sum. */
+function pickUsageSummary(text) {
+  const at = text.search(/usage\s+summary/i)
+  if (at < 0) return null
+  let sum = 0
+  for (const line of text.slice(at).split('\n').slice(1, 25)) {
+    if (/usage\s+summary|monthly\s+charges/i.test(line)) break
+    const m = /(\d{1,4}(?:\.\d+)?)\s*(GB|MB)\s*\((?:unlimited|\d)/i.exec(line)
+    if (m) sum += m[2].toUpperCase() === 'MB' ? num(m[1]) / 1024 : num(m[1])
+  }
+  return sum > 0 ? Math.round(sum * 10) / 10 : null
+}
+
 function pickDataGb(text) {
   // Usage figures: "Data used 12.4 GB", "12.4 GB used", "Data 3,200 MB".
   let best = null
@@ -156,8 +196,17 @@ function pickDataGb(text) {
 }
 
 function pickZip(text) {
-  const m = /\b(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]),?\s+(\d{5})(?:-\d{4})?\b/.exec(text)
-  return m ? m[1] : null
+  // Skip the carrier's payment address on the remittance slip ("AT&T MOBILITY /
+  // PO Box 6416 / Carol Stream, IL 60197", Verizon's "PO BOX 4001 / ACWORTH, GA"):
+  // a PO Box on the same or the 2 lines before, or a carrier name on the line just before.
+  const re = /\b(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]),?[ \t]+(\d{5})(?:-\d{4})?\b/g
+  for (const m of text.matchAll(re)) {
+    const prev = text.slice(0, m.index).split('\n').slice(-3)
+    if (/p\.?\s?o\.?\s*box|remit|payment\s+center/i.test(prev.join(' '))) continue
+    if (/mobility|wireless|t-?mobile|verizon/i.test(prev.slice(-2).join(' '))) continue
+    return m[1]
+  }
+  return null
 }
 
 /** Pure: bill text -> fields. `found` lists the fields read from the text. */
@@ -172,6 +221,14 @@ export function parseBillText(text) {
     dataGb: pickDataGb(t),
     zip: pickZip(t),
   }
+  // a summary table (AT&T) is more reliable than loose label matches
+  const table = pickSummaryTable(t)
+  if (table) {
+    if (table.device != null) out.device = table.device
+    out.taxes = table.taxes
+  }
+  const usage = pickUsageSummary(t)
+  if (usage != null && (out.dataGb == null || usage > out.dataGb)) out.dataGb = usage
   out.found = Object.keys(out).filter((k) => out[k] != null)
   // Cable companies (Xfinity, Spectrum) send home internet / TV on one bill and
   // mobile on another. A bill full of internet / TV terms with no phone lines
