@@ -2463,6 +2463,7 @@ from api.jobs import (  # noqa: E402,F401
     scrape_resellers_job,
     run_morning_check_job,
     run_scraper_drift_job,
+    run_us_price_check_job,
     run_shopify_catalog_job,
     run_forecast_readiness_job,
     api_scraper_drift_now,
@@ -3098,6 +3099,9 @@ if __name__ == "__main__":
     # Weekly scraper drift probe (fixture URL sets re-fetched live) - see run_scraper_drift_job
     scheduler.add_job(run_scraper_drift_job, "cron", day_of_week="sun", hour=6, minute=30,
                       id="scraper_drift", **_job_defaults)
+    # Weekly check that the hand-kept US Plan Compare prices still match the carriers' pages
+    scheduler.add_job(run_us_price_check_job, "cron", day_of_week="mon", hour=7, minute=0,
+                      id="us_price_check", **_job_defaults)
     # Monthly go/no-go for an eSIM price-drop forecast model - see run_forecast_readiness_job
     scheduler.add_job(run_forecast_readiness_job, "cron", day=1, hour=6, minute=0,
                       id="forecast_readiness", **_job_defaults)
