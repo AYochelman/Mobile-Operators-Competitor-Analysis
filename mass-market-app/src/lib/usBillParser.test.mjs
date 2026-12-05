@@ -1,0 +1,97 @@
+// node --test src/lib/usBillParser.test.mjs
+// Synthetic bill text in the layout of the big carriers' summary pages
+// (no real customer data). Real bills will drift; add a case when one fails.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseBillText } from './usBillParser.js'
+
+const VERIZON = `Verizon
+Bill date November 12, 2026  Account number 123456789-00001
+JANE DOE
+125 MAIN ST
+SPRINGFIELD, IL 62704-1234
+Questions? Call 1-800-922-0204
+Your bill this month
+Last bill $201.18  Payment - thank you -$201.18
+This month's charges $187.42
+Total amount due $187.42
+Lines on this account
+Jane (217) 555-0101  Unlimited Plus   $45.00
+Device payment agreement 14 of 36   $27.78
+Remaining device balance $611.16
+Tom 217-555-0188  Unlimited Welcome   $30.00
+Mia 217.555.0142  Unlimited Welcome   $30.00
+Data used 18.4 GB
+Surcharges, taxes and gov fees $26.86`
+
+const TMOBILE = `T-Mobile
+Statement for: JOHN SMITH  Account: 987654321
+4400 OAK AVE, AUSTIN, TX 78745
+Monthly charges ... $140.00
+Equipment installment plan  $33.34
+Total due $187.11
+Need help? Dial 611 or 1-877-746-0909
+LINES
+(512) 555-0198 Essentials
+(512) 555-0177 Essentials
+High-speed data up to 50GB
+12,800 MB used`
+
+const VISIBLE = `Visible
+Visible is a Verizon company
+Account summary
+Plan: Visible+   1 line
+Amount due $45.00
+Ship to: 9 ELM RD, PORTLAND, OR 97201
+Data usage 7.2 GB`
+
+const METRO = `Metro by T-Mobile
+Your account
+Total amount due $105.00
+Lines (3)
+Customer care 1-888-863-8768
+(305) 555-0101 (305) 555-0102 (305) 555-0103
+MIAMI, FL 33101`
+
+test('verizon summary page', () => {
+  const r = parseBillText(VERIZON)
+  assert.equal(r.carrier, 'verizon')
+  assert.equal(r.total, 187.42) // this month's charges, not the last bill
+  assert.equal(r.lines, 3) // 3 line numbers, support number ignored
+  assert.equal(r.device, 27.78) // the installment, not the remaining balance
+  assert.equal(r.dataGb, 18.4)
+  assert.equal(r.zip, '62704')
+  assert.equal(r.taxes, 26.86)
+})
+
+test('t-mobile: monthly charges, MB usage, allowance ignored', () => {
+  const r = parseBillText(TMOBILE)
+  assert.equal(r.carrier, 'tmobile')
+  assert.equal(r.total, 140)
+  assert.equal(r.lines, 2)
+  assert.equal(r.device, 33.34)
+  assert.equal(r.dataGb, 12.5)
+  assert.equal(r.zip, '78745')
+})
+
+test('a sub-brand beats its parent company footer', () => {
+  const r = parseBillText(VISIBLE)
+  assert.equal(r.carrier, 'visible')
+  assert.equal(r.lines, 1)
+  assert.equal(r.total, 45)
+  assert.equal(r.dataGb, 7.2)
+  assert.equal(r.zip, '97201')
+})
+
+test('metro is not counted as t-mobile; explicit line count wins', () => {
+  const r = parseBillText(METRO)
+  assert.equal(r.carrier, 'metro')
+  assert.equal(r.lines, 3)
+  assert.equal(r.total, 105)
+  assert.equal(r.device, null)
+})
+
+test('unrelated text reads nothing', () => {
+  const r = parseBillText('Hello world, this is not a phone bill.')
+  assert.deepEqual(r.found, [])
+})

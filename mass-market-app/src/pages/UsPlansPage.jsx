@@ -206,6 +206,24 @@ const CSS = `
 #us-app .field input,#us-app .field select{border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;font-weight:700;color:var(--ink);background:#fff;width:100%}
 #us-app .field input:focus,#us-app .field select:focus{border-color:var(--c1)}
 #us-app .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#us-app .bill{border:2px solid var(--c2)}
+#us-app .bill .dev-toggle{color:var(--c2)}
+#us-app .drop{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:12px;padding:16px 12px;border:2px dashed var(--line);border-radius:14px;background:var(--bg);cursor:pointer;text-align:center}
+#us-app .drop:hover,#us-app .drop:focus-within{border-color:var(--c1);background:var(--cream)}
+#us-app .drop b{font-size:14px;color:var(--c1)}
+#us-app .drop span{font-size:11.5px;color:var(--muted);font-weight:600}
+#us-app .bill-msg{font-size:12.5px;font-weight:700;color:var(--down);margin-top:10px;line-height:1.5}
+#us-app .bill-msg.err{color:var(--warn)}
+#us-app .bill-res{margin-top:14px;padding-top:12px;border-top:1.5px solid var(--line)}
+#us-app .bill-res .now{font-size:13px;line-height:1.5;color:var(--ink)}
+#us-app .bill-res ul{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-direction:column;gap:8px}
+#us-app .bill-res li{display:flex;align-items:center;gap:8px;font-size:12.5px}
+#us-app .bill-res .who{flex:1;min-width:0;line-height:1.35}
+#us-app .bill-res .who small{display:block;color:var(--muted);font-weight:600}
+#us-app .bill-res .save{font-weight:900;color:var(--down);white-space:nowrap;text-align:right}
+#us-app .bill-res .save small{font-weight:700}
+#us-app .bill-res .note{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:8px}
+#us-app .apply{margin-top:12px;width:100%;border:0;border-radius:12px;padding:10px;background:var(--c1);color:#fff;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
 #us-app .dev-sum{background:var(--card);border-radius:16px;padding:14px 16px;margin-bottom:14px;box-shadow:0 6px 24px rgba(15,27,51,.07);border-left:4px solid var(--c2)}
 #us-app .dev-sum h2{font-size:15px;font-weight:800;margin-bottom:6px}
 #us-app .dev-sum ul{list-style:none;display:flex;flex-direction:column;gap:5px}
@@ -565,6 +583,13 @@ export default function UsPlansPage() {
 
       <div className="wrap layout">
         <aside className="side" aria-label="Filters">
+          <BillCard plans={data?.plans || []} carriers={data?.carriers || []} carriersById={carriersById}
+            onApply={({ lines: n, dataPerLine }) => {
+              pickLines(n)
+              setDataMin(dataPerLine >= 15 ? '15' : dataPerLine >= 5 ? '5' : 'any')
+              setSort('cost24')
+              document.getElementById('plans')?.focus()
+            }} />
           <div className="card">
             <div className="q" id="lines-q">How many lines?</div>
             <div className="seg lines" role="group" aria-labelledby="lines-q">
@@ -889,6 +914,167 @@ function CoverageCard({ carriers, carriersById, onNetwork }) {
             </div>
           )}
         </form>
+      )}
+    </div>
+  )
+}
+
+/* ── Check your bill ──────────────────────────────────────────────────────
+   The user drops their bill PDF; pdf.js reads it IN THE BROWSER (lazy-loaded,
+   nothing is uploaded) and usBillParser fills in carrier, lines, monthly
+   charges, phone payments, taxes and data used. Every field stays editable,
+   and the same form works with no PDF at all. What they pay for service
+   (charges - phone payments - taxes, since catalog prices are before taxes)
+   is compared with the 2-year average monthly cost of every plan with enough
+   data for that many lines. */
+const EMPTY_BILL = { carrier: '', lines: '', total: '', device: '', taxes: '', dataGb: '' }
+const fmtField = (v) => (v == null ? '' : String(v))
+
+function billCompare(bill, plans, carriersById) {
+  const lines = Math.round(toNum(bill.lines))
+  const total = toNum(bill.total)
+  if (!lines || !total) return null
+  const linesUsed = Math.min(Math.max(lines, 1), 5)
+  const service = Math.max(total - toNum(bill.device) - toNum(bill.taxes), 0)
+  const dataPerLine = toNum(bill.dataGb) ? toNum(bill.dataGb) / lines : 0
+  const need = dataPerLine ? dataPerLine * 1.2 : 0 // 20% headroom
+  const best = new Map()
+  for (const p of plans) {
+    const c24 = cost24Of(p, linesUsed)
+    if (c24 == null) continue
+    if (need && !p.unlimited && !(p.data_gb >= need)) continue
+    const monthly = c24 / 24
+    const key = p.group ? `${p.carrier}|${p.group}` : p.id
+    if (!best.has(key) || monthly < best.get(key).monthly) best.set(key, { p, monthly })
+  }
+  const ranked = [...best.values()].sort((a, b) => a.monthly - b.monthly)
+  const curNet = carriersById[bill.carrier]?.network
+  const cheaper = ranked.filter((r) => r.monthly < service - 0.5) // must beat the bill by more than 50 cents
+  const netOf = (p) => p.network || carriersById[p.carrier]?.network
+  const sameNet = curNet ? cheaper.find((r) => netOf(r.p) === curNet && r.p.carrier !== bill.carrier) || null : null
+  const top = cheaper.slice(0, 3)
+  if (sameNet && !top.includes(sameNet)) top.push(sameNet)
+  return { lines, linesUsed, service, dataPerLine, top, sameNet }
+}
+
+function BillCard({ plans, carriers, carriersById, onApply }) {
+  const [open, setOpen] = useState(false)
+  const [status, setStatus] = useState('idle') // idle | reading | read | error
+  const [msg, setMsg] = useState('')
+  const [found, setFound] = useState([])
+  const [bill, setBill] = useState(EMPTY_BILL)
+  const fileRef = useRef(null)
+  const set = (k) => (e) => setBill((b) => ({ ...b, [k]: e.target.value }))
+  const res = useMemo(() => billCompare(bill, plans, carriersById), [bill, plans, carriersById])
+
+  const readFile = async (file) => {
+    if (!file) return
+    if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
+      setStatus('error'); setMsg('Please choose a PDF file.'); return
+    }
+    setStatus('reading'); setMsg('')
+    try {
+      const { extractPdfText, parseBillText } = await import('../lib/usBillParser')
+      const text = await extractPdfText(file)
+      if (text.replace(/\s/g, '').length < 40) {
+        setStatus('error'); setMsg('This PDF has no readable text (it may be a scan or a photo). Type the numbers below instead.'); return
+      }
+      const r = parseBillText(text)
+      setBill({
+        carrier: r.carrier && carriersById[r.carrier] ? r.carrier : '',
+        lines: fmtField(r.lines), total: fmtField(r.total), device: fmtField(r.device),
+        taxes: fmtField(r.taxes), dataGb: fmtField(r.dataGb),
+      })
+      setFound(r.found)
+      setStatus('read')
+      setMsg(r.found.length
+        ? 'We filled in what we could read (marked ✓). Check every number against your bill.'
+        : 'We could not find the numbers in this bill. Type them in below.')
+    } catch (e) {
+      setStatus('error')
+      setMsg(e?.name === 'PasswordException'
+        ? 'This PDF is password-protected. Save a copy without a password, or type the numbers below.'
+        : 'We could not read this PDF. Type the numbers below instead.')
+    } finally {
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const clear = () => { setBill(EMPTY_BILL); setFound([]); setStatus('idle'); setMsg('') }
+  const mark = (k) => (found.includes(k) ? ' ✓' : '')
+  const curName = carriersById[bill.carrier]?.name
+
+  return (
+    <div className="card bill">
+      <button className="dev-toggle" aria-expanded={open} aria-controls="bill-panel" onClick={() => setOpen((v) => !v)}>
+        <span>Paying too much? Check your bill</span><span aria-hidden="true">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div id="bill-panel">
+          <label className="drop"
+            onDragOver={(e) => { e.preventDefault() }}
+            onDrop={(e) => { e.preventDefault(); readFile(e.dataTransfer.files?.[0]) }}>
+            <input ref={fileRef} type="file" accept="application/pdf,.pdf" style={SR} onChange={(e) => readFile(e.target.files?.[0])} />
+            <b>{status === 'reading' ? 'Reading your bill...' : 'Upload your bill (PDF)'}</b>
+            <span>Read on your device only. Nothing is uploaded or saved.</span>
+          </label>
+          {msg && <p className={`bill-msg${status === 'error' ? ' err' : ''}`} role={status === 'error' ? 'alert' : 'status'}>{msg}</p>}
+          <label className="field">Carrier{mark('carrier')}
+            <select value={bill.carrier} onChange={set('carrier')}>
+              <option value="">Not sure / other</option>
+              {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <div className="row2">
+            <label className="field">Lines{mark('lines')}
+              <input type="number" inputMode="numeric" min="1" max="12" step="1" placeholder="e.g. 2" value={bill.lines} onChange={set('lines')} />
+            </label>
+            <label className="field">Monthly charges ($){mark('total')}
+              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="e.g. 160" value={bill.total} onChange={set('total')} />
+            </label>
+          </div>
+          <div className="row2">
+            <label className="field">Phone payments ($){mark('device')}
+              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={bill.device} onChange={set('device')} />
+            </label>
+            <label className="field">Taxes and fees ($){mark('taxes')}
+              <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0" value={bill.taxes} onChange={set('taxes')} />
+            </label>
+          </div>
+          <label className="field">Data used, all lines (GB){mark('dataGb')}
+            <small>Optional. Plans with less data than you use are left out.</small>
+            <input type="number" inputMode="decimal" min="0" step="0.1" placeholder="e.g. 20" value={bill.dataGb} onChange={set('dataGb')} />
+          </label>
+
+          {res && (
+            <div className="bill-res" role="status" aria-live="polite">
+              <p className="now">You pay about <b>{money(res.service)}/mo</b> for service{res.lines > 1 ? ` (${money(res.service / res.lines)} a line)` : ''}, after taking out taxes and phone payments.</p>
+              {res.lines > 5 && <p className="note">Plans here are priced for up to 5 lines, so the comparison uses 5.</p>}
+              {res.top.length === 0 ? (
+                <p className="note">Nothing in our list beats that for {res.linesUsed} {res.linesUsed === 1 ? 'line' : 'lines'}{res.dataPerLine ? ' with the data you use' : ''}. You already have a good deal.</p>
+              ) : (
+                <ul>
+                  {res.top.map(({ p, monthly }) => (
+                    <li key={p.id}>
+                      <Mono carrier={carriersById[p.carrier]} size={26} />
+                      <span className="who"><b>{carriersById[p.carrier]?.name}</b> {p.group || p.plan_name}
+                        <small>{dataLabel(p)} · {money(monthly)}/mo{res.sameNet && p === res.sameNet.p ? ` · same network as ${curName}` : ''}</small>
+                      </span>
+                      <span className="save">Save {money((res.service - monthly) * 12, { cents: false })}<small>/yr</small></span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {res.top.length > 0 && (
+                <button className="apply" onClick={() => onApply({ lines: res.linesUsed, dataPerLine: res.dataPerLine })}>
+                  Show plans for {res.linesUsed} {res.linesUsed === 1 ? 'line' : 'lines'}
+                </button>
+              )}
+              <p className="note">Plan cost is the 2-year average per month, before taxes. Promos on your current bill, phone payoffs and switching costs are not included.</p>
+            </div>
+          )}
+          {(status !== 'idle' || Object.values(bill).some(Boolean)) && <button className="reset" onClick={clear}>Clear</button>}
+        </div>
       )}
     </div>
   )
