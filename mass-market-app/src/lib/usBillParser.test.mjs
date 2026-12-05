@@ -91,6 +91,29 @@ test('metro is not counted as t-mobile; explicit line count wins', () => {
   assert.equal(r.device, null)
 })
 
+// A cable company's home internet bill (the mobile bill comes separately)
+const HOME = `Account Number 0000 00 000 0000000
+Your bill at a glance
+For 1 SAMPLE ST, DENVER, CO,
+80202-0000
+Regular monthly charges Page 3 $114.00
+Taxes, fees and other charges Page 3 $0.68
+Amount due $114.68
+My Xfinity plan $89.00
+Internet: Fast $89.00
+Add ons $25.00
+xFi Complete $25.00
+Streaming TV Box Rental Included
+Mobile services
+you are not paying a monthly $25/ phone line access fee with your Xfinity Mobile service.
+Internet: Download as fast as 600 Mbps`
+
+test('a home internet bill is recognised as not a phone bill', () => {
+  const r = parseBillText(HOME)
+  assert.equal(r.kind, 'home')
+  assert.equal(parseBillText(VERIZON).kind, 'mobile')
+})
+
 test('unrelated text reads nothing', () => {
   const r = parseBillText('Hello world, this is not a phone bill.')
   assert.deepEqual(r.found, [])
