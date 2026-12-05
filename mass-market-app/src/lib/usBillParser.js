@@ -103,6 +103,12 @@ function pickLines(text) {
     // words just before the number on the same line ("Call 1-", "Customer care")
     const before = text.slice(Math.max(0, m.index - 30), m.index).split('\n').pop().toLowerCase()
     if (/call|customer|care|support|service|questions|fax|dial|text\s+to|1-$/.test(before)) continue
+    // a row of the itemized call / text log is a number that was CALLED, not a line:
+    // it carries a time of day ("7:25 PM") or starts with a date ("12/26/12")
+    const s = text.lastIndexOf('\n', m.index) + 1
+    const e = text.indexOf('\n', m.index)
+    const row = text.slice(s, e < 0 ? undefined : e)
+    if (/\b\d{1,2}:\d{2}\s*[ap]\.?m\b/i.test(row) || /^\s*\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(row)) continue
     numbers.add(m[1] + m[2] + m[3])
   }
   return numbers.size >= 1 && numbers.size <= 12 ? numbers.size : null
@@ -153,6 +159,31 @@ function pickSummaryTable(text) {
     const v = Object.fromEntries(cols.map(([k], j) => [k, cells[j]]))
     const r2 = (x) => Math.round(x * 100) / 100
     return { device: v.equipment > 0 ? r2(v.equipment) : null, taxes: r2((v.surcharges || 0) + v.taxes) }
+  }
+  return null
+}
+
+/* T-Mobile's older summary prints the labels as one column and the amounts as
+ * the next ("Previous Balance / ... / Taxes & Surcharges" then "96.71 / ... /
+ * 14.97"). The two columns end together, so the taxes amount is as far from
+ * the end of the amounts as its label is from the end of the labels. */
+const AMOUNT_ONLY = /^\s*(?:\(?-?\$?\d{1,4}(?:,\d{3})*\.\d{2}\)?|-)\s*$/
+function pickColumnTaxes(text) {
+  const lines = text.split('\n')
+  for (let k = 0; k < lines.length; k++) {
+    if (!/^\s*(?:taxes?\s*(?:&|and)\s*(?:surcharges?|fees)|surcharges?\s*(?:&|and)\s*taxes?)\s*$/i.test(lines[k])) continue
+    let after = 0
+    let j = k + 1
+    for (; j < lines.length && !AMOUNT_ONLY.test(lines[j]); j++) {
+      if (!/^\s*(?:amount|total|charges?)\s*$/i.test(lines[j])) after++ // a column header is not a label
+      if (j - k > 6) break
+    }
+    const amounts = []
+    for (; j < lines.length && AMOUNT_ONLY.test(lines[j]); j++) amounts.push(lines[j].trim())
+    const cell = amounts[amounts.length - 1 - after]
+    if (!cell || cell === '-' || cell.startsWith('(')) continue
+    const v = num(cell.replace(/[$-]/g, ''))
+    if (v > 0 && v < 1000) return v
   }
   return null
 }
@@ -227,6 +258,7 @@ export function parseBillText(text) {
     if (table.device != null) out.device = table.device
     out.taxes = table.taxes
   }
+  if (out.taxes == null) out.taxes = pickColumnTaxes(t)
   const usage = pickUsageSummary(t)
   if (usage != null && (out.dataGb == null || usage > out.dataGb)) out.dataGb = usage
   out.found = Object.keys(out).filter((k) => out[k] != null)

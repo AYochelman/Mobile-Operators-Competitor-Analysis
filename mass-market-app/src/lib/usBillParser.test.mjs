@@ -179,6 +179,45 @@ test('at&t: summary table columns, usage summary, remittance zip skipped', () =>
   assert.equal(r.zip, null) // only AT&T's PO Box address is on this page
 })
 
+// Older T-Mobile bill: label column then amount column, plus an itemized call log
+const TMOBILE_OLD = `Summary
+Total Current Charges $93.11
+Current Charges Due By 2/07/13
+Grand Total $93.11
+Item
+Previous Balance
+Pmt Rec'd - Thank You
+Monthly Recurring Chgs
+Credits & Adjustments
+Usage Charges
+Other Charges
+Taxes & Surcharges
+Amount
+96.71
+(96.71)
+-
+73.32
+(10.00)
+9.99
+4.83
+14.97
+Customer Service Number: 1-800-937-8997
+T-Mobile
+Itemized details for: 212-555-0100
+Date Destination Time Number Call Type Minutes Airtime Toll Total
+12/26/12 Hempstead, NY 7:25 PM 516-555-0101 2 - - -
+12/27/12 Mineola, NY 5:35 PM 516-555-0102 (F) 4 - - -
+Incoming 9:28 PM 516-555-0103
+1/06/13 Rochester, NY 9:32 PM 585-555-0104`
+
+test('older t-mobile: column taxes, called numbers are not lines', () => {
+  const r = parseBillText(TMOBILE_OLD)
+  assert.equal(r.carrier, 'tmobile')
+  assert.equal(r.total, 93.11)
+  assert.equal(r.taxes, 14.97)
+  assert.equal(r.lines, 1) // only the itemized line, not the 4 numbers it called
+})
+
 test('unrelated text reads nothing', () => {
   const r = parseBillText('Hello world, this is not a phone bill.')
   assert.deepEqual(r.found, [])
