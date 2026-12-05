@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
 import { carrierLabel } from '../data/carrierLabels'
@@ -12,6 +12,9 @@ import BoltMark from '../components/BoltMark'
 import { useAuth } from '../hooks/useAuth'
 import CookieBanner from '../components/CookieBanner'
 import { miniMarkup } from '../lib/miniMarkup'
+
+// Bill check tab: its own chunk (upload, image resizing, result cards).
+const BillCheck = lazy(() => import('../components/mobile/BillCheck'))
 
 /* ════════════════════════════════════════════════════════════════════════
    MOCA Mobile — public B2C domestic-plans comparison page (route: /mobile-deals)
@@ -68,6 +71,7 @@ const T = {
     updated: 'המחירים עודכנו',
     tabs: [
       { v: 'domestic', l: 'סלולר בישראל' },
+      { v: 'bill', l: 'ניתוח חשבון' },
       { v: 'roaming', l: 'חבילות לחו"ל' },
       { v: 'content', l: 'שירותים נוספים' },
       { v: 'coverage', l: 'בדיקת כיסוי' },
@@ -238,6 +242,7 @@ const T = {
     updated: 'Prices updated',
     tabs: [
       { v: 'domestic', l: 'Plans in Israel' },
+      { v: 'bill', l: 'Bill check' },
       { v: 'roaming', l: 'Roaming abroad' },
       { v: 'content', l: 'Add-on services' },
       { v: 'coverage', l: 'Coverage check' },
@@ -963,7 +968,7 @@ function ReminderModal({ plan, planType = 'domestic', t, lang, meta, onClose }) 
   )
 }
 
-const TABS = ['domestic', 'roaming', 'content', 'coverage']
+const TABS = ['domestic', 'bill', 'roaming', 'content', 'coverage']
 
 const COV_TECHS = ['5G', '4G', '3G', '2G']
 const COV_RANK = { covered: 0, fringe: 1, likely_none: 2, no_data: 3, host_unknown: 4 }
@@ -1140,6 +1145,9 @@ export default function MobileComparePage() {
     return 'he'
   })
   const [tab, setTab] = useState(() => (TABS.includes(_initParam('tab')) ? _initParam('tab') : 'domestic'))
+  // The bill tab stays mounted (hidden) once opened, so its result survives a
+  // visit to the coverage or roaming tab it links to.
+  const [billOpened, setBillOpened] = useState(() => _initParam('tab') === 'bill')
   const [data, setData] = useState(null)          // /api/mobile/compare payload
   const [abroad, setAbroad] = useState(null)      // roaming rows (normalized), null = not fetched
   const [content, setContent] = useState(null)    // content-services rows
@@ -1275,6 +1283,7 @@ export default function MobileComparePage() {
   const pickTab = (v) => {
     if (v === tab) return
     setTab(v)
+    if (v === 'bill') setBillOpened(true)
     setDetail(null)
     api.trackMobile({ type: 'tab_pick', sid, tab: v, src: acq.src, campaign, lang })
     const next = new URLSearchParams(params)
@@ -1681,6 +1690,16 @@ export default function MobileComparePage() {
                 </section>
               )}
             </>
+          )}
+
+          {/* ══ Bill check tab (lazy; kept mounted once opened) ══════════ */}
+          {billOpened && (
+            <div hidden={tab !== 'bill'}>
+              <Suspense fallback={<div className="splash" role="status" style={{ minHeight: 160 }}><div className="spin" aria-hidden="true" /></div>}>
+                <BillCheck lang={lang} Logo={CarrierLogo} sid={sid} src={acq.src} campaign={campaign}
+                  onCarrier={(p) => openCarrier(p, 'bill')} onTab={pickTab} />
+              </Suspense>
+            </div>
           )}
 
           {/* ══ Coverage tab ══════════════════════════════════════════════ */}

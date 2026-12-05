@@ -165,6 +165,212 @@ def api_mobile_event():
     return jsonify({"ok": True})
 
 
+# ── Bill check ("ניתוח חשבון" tab, bill_scan.py) ─────────────────────────
+# The uploaded bill lives in this request's memory for the one Claude call and
+# is never written to disk or the DB; only the plan facts come back. Paid call
+# on a public page, so: consent required, 6/hour + 20/day per IP, and a global
+# daily cap (config bill_scan_daily_cap, 150) counted from mobile_events.
+_BILL_TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf")
+_BILL_MAX_FILES = 4
+_BILL_MAX_BYTES = 10 * 1024 * 1024        # decoded, all files together
+_BILL_MAX_IMAGE_B64 = 5 * 1024 * 1024     # the Messages API's per-image limit
+_BILL_MAX_PDF_PAGES = 15
+_BILL_MAGIC = {
+    "application/pdf": lambda b: b.startswith(b"%PDF"),
+    "image/png": lambda b: b.startswith(b"\x89PNG"),
+    "image/jpeg": lambda b: b.startswith(b"\xff\xd8"),
+    "image/webp": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+    "image/gif": lambda b: b.startswith(b"GIF8"),
+}
+
+
+def _bill_files(body):
+    """-> (files, None) or (None, error_code). Checks count, type (by the file's
+    magic bytes, not only the declared type), size and PDF page count."""
+    import base64
+    import binascii
+    files = body.get("files")
+    if not isinstance(files, list) or not files:
+        return None, "no_files"
+    if len(files) > _BILL_MAX_FILES:
+        return None, "too_many"
+    out, total, pdfs = [], 0, 0
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("data"), str):
+            return None, "bad_type"
+        mime = (f.get("type") or "").lower()
+        data = f["data"]
+        if data.startswith("data:") and "," in data[:120]:
+            data = data.split(",", 1)[1]
+        if mime not in _BILL_TYPES:
+            return None, "bad_type"
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (binascii.Error, ValueError):
+            return None, "bad_type"
+        if not _BILL_MAGIC[mime](raw):
+            return None, "bad_type"
+        total += len(raw)
+        if total > _BILL_MAX_BYTES:
+            return None, "too_large"
+        if mime == "application/pdf":
+            pdfs += 1
+            # Approximate (object streams can hide pages); only ever too low.
+            if len(_re_mobile.findall(rb"/Type\s*/Page(?!s)", raw)) > _BILL_MAX_PDF_PAGES:
+                return None, "too_many_pages"
+        elif len(data) > _BILL_MAX_IMAGE_B64:
+            return None, "too_large"
+        out.append({"type": mime, "data": data})
+    if pdfs > 1:
+        return None, "too_many"
+    return out, None
+
+
+def _bill_result(bill, cfg):
+    import bill_scan
+    import coverage
+    feed = core._cached_plans('mobile_compare', lambda: _assemble_mobile_plans(core._db_path()))
+    hosts = coverage._host_map((cfg or {}).get("coverage_host_networks"))
+    return bill_scan.recommend(bill, feed.get('plans') or [], hosts, updated_at=feed.get('updated_at'))
+
+
+def _bill_event(etype, body, tab=None, carrier=None):
+    from db import log_mobile_event
+    log_mobile_event(etype, sid=body.get("sid"), tab=tab, carrier=carrier,
+                     src=(body.get("src") or None), campaign=(body.get("campaign") or None),
+                     lang=(body.get("lang") or None), ip_hash=core._guest_ip_hash(),
+                     db_path=core._db_path())
+
+
+def _no_store(resp, status=200):
+    resp.headers["Cache-Control"] = "no-store"
+    return resp, status
+
+
+def _bill_stat(bill, result, body, cfg, source):
+    """Anonymous statistics (bill_stats.py): replace the row of a live
+    `stat_key` from this visit, or store a new one. Returns the key to hand
+    back, or None. Never raises - the visitor's answer comes first."""
+    try:
+        import bill_stats
+        from db import save_bill_stat, update_bill_stat, count_bill_stats
+        if not (cfg or {}).get("bill_stats_enabled", True):
+            return None
+        is_test = bill_stats.is_test_ip(core._client_ip())
+        row = bill_stats.bill_row(bill, result, source, lang=body.get("lang"), is_test=is_test)
+        lines = bill_stats.line_rows(bill, result)
+        key = body.get("stat_key")
+        if key and update_bill_stat(key, row, lines, db_path=core._db_path()):
+            return key
+        if source == "scan_edit":
+            return None          # a correction whose key expired: not a new bill
+        if source == "manual":
+            cap = int((cfg or {}).get("bill_stats_manual_daily_cap", bill_stats.MANUAL_DAILY_CAP))
+            if count_bill_stats(row["day"], "manual", db_path=core._db_path()) >= cap:
+                return None
+        return save_bill_stat(row, lines, db_path=core._db_path())
+    except Exception:
+        logger.exception("bill stats: not stored")
+        return None
+
+
+@bp.route("/api/mobile/bill/scan", methods=["POST"])
+@core.limiter.limit("6 per hour;20 per day")
+def api_mobile_bill_scan():
+    """Public: read an uploaded bill (photos or a PDF, base64 JSON) with Claude
+    and return {bill, result}. `bill` is the editable reading, `result` the
+    recommendation (bill_scan.recommend). Errors: {error: code}."""
+    import bill_scan
+    from db import count_mobile_events
+    body = request.get_json(silent=True) or {}
+    if body.get("consent") is not True:
+        return _no_store(jsonify({"error": "consent"}), 400)
+    cfg = core.load_config() or {}
+    api_key = cfg.get("anthropic_api_key")
+    if not cfg.get("bill_scan_enabled", True) or not api_key:
+        return _no_store(jsonify({"error": "disabled"}), 503)
+    files, err = _bill_files(body)
+    if err:
+        return _no_store(jsonify({"error": err}), 413 if err == "too_large" else 400)
+    since = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    if count_mobile_events("bill_scan", since, db_path=core._db_path()) >= int(cfg.get("bill_scan_daily_cap", 150)):
+        logger.warning("bill scan: daily cap reached")
+        return _no_store(jsonify({"error": "busy"}), 429)
+    _bill_event("bill_scan", body, tab="bill")      # counted BEFORE the call, so the cap holds under load
+    try:
+        raw = bill_scan.read_bill(
+            files, api_key,
+            model=cfg.get("bill_scan_model") or bill_scan.DEFAULT_MODEL,
+            effort=cfg.get("bill_scan_effort") or "medium",
+            record=lambda model, resp: core._record_claude_call("bill_scan", model, resp))
+    except bill_scan.BillScanError as exc:
+        _bill_event("bill_result", body, tab=exc.code)
+        return _no_store(jsonify({"error": exc.code}), 502 if exc.code == "failed" else 422)
+    if not raw.get("is_mobile_bill"):
+        _bill_event("bill_result", body, tab="not_bill")
+        return _no_store(jsonify({"error": "not_bill"}), 422)
+    bill = bill_scan.normalize_bill(raw, vat_rate=cfg.get("vat_rate", bill_scan.DEFAULT_VAT))
+    if not bill["lines"]:
+        _bill_event("bill_result", body, tab="unreadable", carrier=bill["carrier"])
+        return _no_store(jsonify({"error": "unreadable", "bill": bill}), 422)
+    _bill_event("bill_result", body, tab="ok", carrier=bill["carrier"])
+    result = _bill_result(bill, cfg)
+    out = {"bill": bill, "result": result}
+    stat_key = _bill_stat(bill, result, {"lang": body.get("lang")}, cfg, "scan")
+    if stat_key:
+        out["stat_key"] = stat_key
+    return _no_store(jsonify(out))
+
+
+@bp.route("/api/mobile/bill/recommend", methods=["POST"])
+@core.limiter.limit("40 per minute")
+def api_mobile_bill_recommend():
+    """Public, no AI: the recommendation for a bill the visitor typed in or
+    corrected after a scan. Body {bill, track?, mode?, stat_key?}; `track` logs
+    one anonymous 'bill_manual' event for the first manual run. mode 'manual'
+    stores the typed bill in the anonymous stats (or replaces this visit's row
+    when stat_key is live); mode 'scan' only ever replaces the scan's own row."""
+    import bill_scan
+    body = request.get_json(silent=True) or {}
+    bill = bill_scan.normalize_bill(body.get("bill"))
+    if not bill["lines"]:
+        return _no_store(jsonify({"error": "no_lines"}), 400)
+    if body.get("track") is True:
+        _bill_event("bill_manual", body, tab="bill", carrier=bill["carrier"])
+    cfg = core.load_config() or {}
+    result = _bill_result(bill, cfg)
+    out = {"bill": bill, "result": result}
+    mode = body.get("mode")
+    if mode in ("manual", "scan"):
+        stat_key = _bill_stat(bill, result, body, cfg, "manual" if mode == "manual" else "scan_edit")
+        if stat_key:
+            out["stat_key"] = stat_key
+    return _no_store(jsonify(out))
+
+
+@bp.route("/api/mobile/bill-stats")
+@core.require_api_key_or_super_admin
+def api_mobile_bill_stats():
+    """Super-admin: aggregate statistics of the bills read on /mobile-deals
+    (bill_stats.summarize). Query: days (default 90; 0 = all), source
+    (all | scan | manual), test=1 to include the operator's own test rows,
+    rows=1 to add the anonymous rows for a CSV export."""
+    import bill_stats
+    from db import get_bill_stat_rows
+    try:
+        days = max(0, min(3650, int(request.args.get("days", 90))))
+    except ValueError:
+        days = 90
+    source = request.args.get("source")
+    bills, lines = get_bill_stat_rows(days=days or None, source=source,
+                                      include_test=request.args.get("test") == "1",
+                                      db_path=core._db_path())
+    out = {"summary": bill_stats.summarize(bills, lines), "days": days, "source": source or "all"}
+    if request.args.get("rows") == "1":
+        out["bills"], out["lines"] = bills, lines
+    return jsonify(out)
+
+
 @bp.route("/api/mobile/push/subscribe", methods=["POST"])
 @core.limiter.limit("10 per minute")
 def api_mobile_push_subscribe():

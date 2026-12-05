@@ -1,5 +1,8 @@
 export const API_BASE = import.meta.env.VITE_API_URL || ''
-const DEV_API_KEY = import.meta.env.VITE_DEV_API_KEY || ''
+// Dev server only. `vite build` also reads `.env`, so a production build made in a
+// checkout that has VITE_DEV_API_KEY in `.env` used to bake the key into the public
+// bundle. import.meta.env.DEV is a build-time false there, and the bundler drops it.
+const DEV_API_KEY = import.meta.env.DEV ? (import.meta.env.VITE_DEV_API_KEY || '') : ''
 
 // Deduplicate concurrent GET requests to the same URL.
 // If a request is already in-flight, callers share the same Promise instead of
@@ -14,7 +17,7 @@ async function fetchApi(path, options = {}) {
 
   const token = localStorage.getItem('auth_token')
   if (token) headers['Authorization'] = `Bearer ${token}`
-  // Dev-only API key (only present in .env, never in .env.production)
+  // Dev-only API key (empty in every production build, see DEV_API_KEY above)
   if (DEV_API_KEY) headers['X-API-Key'] = DEV_API_KEY
 
   if (method === 'GET' && _inflight.has(url)) return _inflight.get(url)
@@ -27,7 +30,9 @@ async function fetchApi(path, options = {}) {
     .then(async res => {
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: 'שגיאת שרת' }))
-        throw new Error(err.error || `HTTP ${res.status}`)
+        const e = new Error(err.error || `HTTP ${res.status}`)
+        e.status = res.status   // lets a caller tell a rate limit (429, HTML body) apart
+        throw e
       }
       return res.json()
     })
@@ -364,6 +369,15 @@ export const api = {
   getMobileCompare: () => fetchApi('/api/mobile/compare'),
   // Coverage estimate by address or lat/lon (public, gov registry only).
   mobileCoverage: (params) => fetchApi(`/api/mobile/coverage?${new URLSearchParams(params)}`),
+  // Bill check tab: a photo/PDF of a monthly bill -> plan facts + recommendation
+  // (paid Claude call, consent required, 20-60s). payload: { files: [{type, data
+  // (base64)}], consent: true, lang, sid?, src?, campaign? } -> { bill, result }.
+  mobileBillScan: (payload) =>
+    fetchApi('/api/mobile/bill/scan', { method: 'POST', body: JSON.stringify(payload) }),
+  // Recommendation for a typed or corrected bill (no AI). payload: { bill, track?,
+  // lang, sid?, src?, campaign? } -> { bill, result }.
+  mobileBillRecommend: (payload) =>
+    fetchApi('/api/mobile/bill/recommend', { method: 'POST', body: JSON.stringify(payload) }),
   // Anonymous traffic beacon (page_view / tab_pick / carrier_click). Fire-and-forget.
   trackMobile: (payload) =>
     fetchApi('/api/mobile/event', { method: 'POST', body: JSON.stringify(payload), keepalive: true }).catch(() => {}),
@@ -384,6 +398,9 @@ export const api = {
     fetchApi('/api/mobile/reminders', { method: 'POST', body: JSON.stringify(payload) }),
   // Super-admin: every reminder signup (emails/phones) + summary stats.
   getMobileSubscribers: () => fetchApi('/api/mobile/reminders/subscribers'),
+  // Super-admin: anonymous statistics of the bills checked on /mobile-deals.
+  // params: { days (0 = all), source: all|scan|manual, test: 0|1, rows?: 1 }
+  getBillStats: (params = {}) => fetchApi(`/api/mobile/bill-stats?${new URLSearchParams(params)}`),
 
   // Operator console — super_admin (or dev API key).
   getHotels:         () => fetchApi('/api/hotels'),

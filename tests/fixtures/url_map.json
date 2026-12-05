@@ -550,6 +550,27 @@
 "endpoint": "history.api_market_movers"
 },
 {
+"rule": "/api/mobile/bill-stats",
+"methods": [
+"GET"
+],
+"endpoint": "mobile.api_mobile_bill_stats"
+},
+{
+"rule": "/api/mobile/bill/recommend",
+"methods": [
+"POST"
+],
+"endpoint": "mobile.api_mobile_bill_recommend"
+},
+{
+"rule": "/api/mobile/bill/scan",
+"methods": [
+"POST"
+],
+"endpoint": "mobile.api_mobile_bill_scan"
+},
+{
 "rule": "/api/mobile/compare",
 "methods": [
 "GET"

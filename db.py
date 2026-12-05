@@ -494,6 +494,73 @@ def init_db(db_path=None):
             );
             CREATE INDEX IF NOT EXISTS idx_mobile_events_at
                 ON mobile_events(created_at);
+            -- Anonymous statistics of the bills read on /mobile-deals (bill_stats.py).
+            -- Built from the normalized bill, which has no personal fields. No time of
+            -- day (only `day`), no IP / sid / user agent, nothing linking to
+            -- mobile_events. edit_key lets the same visit's correction replace its row
+            -- until edit_until (rounded to the hour); both are then erased.
+            CREATE TABLE IF NOT EXISTS bill_stats (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                day                 TEXT NOT NULL,      -- YYYY-MM-DD
+                source              TEXT NOT NULL,      -- scan | manual
+                corrected           INTEGER NOT NULL DEFAULT 0,  -- scan the visitor edited
+                carrier             TEXT,               -- issuer; NULL = other / unknown
+                carrier_other       INTEGER NOT NULL DEFAULT 0,
+                billing_period      TEXT,               -- YYYY-MM as printed
+                lines               INTEGER,
+                priced_lines        INTEGER,
+                total_amount        REAL,               -- bill total as read
+                plans_monthly       REAL,               -- sum of the lines' plan prices
+                addons_monthly      REAL,
+                devices_monthly     REAL,
+                roaming_amount      REAL,
+                current_annual      REAL,               -- household, next 12 months as is
+                best_annual         REAL,               -- with the recommendation
+                saving_annual       REAL,
+                verdict             TEXT,               -- switch | change_plan | stay
+                best_single_carrier TEXT,
+                best_single_saving  REAL,
+                confidence          TEXT,               -- the reading's, scans only
+                lang                TEXT,
+                is_test             INTEGER NOT NULL DEFAULT 0,  -- loopback / LAN caller
+                edit_key            TEXT,
+                edit_until          TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_bill_stats_day ON bill_stats(day);
+            CREATE INDEX IF NOT EXISTS idx_bill_stats_key ON bill_stats(edit_key);
+            CREATE TABLE IF NOT EXISTS bill_stat_lines (
+                id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+                bill_id                  INTEGER NOT NULL,
+                idx                      INTEGER,
+                line_type                TEXT,     -- phone | data_only | kosher
+                plan_name                TEXT,
+                monthly_price            REAL,
+                list_price               REAL,
+                discount_end             TEXT,     -- YYYY-MM
+                discount_months_left     INTEGER,  -- at the time of the reading
+                data_allowance_gb        REAL,
+                data_unlimited           INTEGER,
+                data_used_gb             REAL,
+                minutes_used             REAL,
+                is_5g                    INTEGER,
+                addons_count             INTEGER,
+                addons_monthly           REAL,
+                addon_names              TEXT,     -- service names joined with ' | '
+                device_installment       REAL,
+                device_installments_left INTEGER,
+                roaming_charges          REAL,
+                need_gb                  REAL,
+                need_basis               TEXT,
+                verdict                  TEXT,     -- switch | change_plan | stay | no_match | missing_price
+                rec_carrier              TEXT,
+                rec_plan                 TEXT,
+                rec_reason               TEXT,
+                rec_annual               REAL,
+                current_annual           REAL,
+                saving_annual            REAL,
+                alternatives             INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_bill_stat_lines_bill ON bill_stat_lines(bill_id);
             -- /mobile-deals email/WhatsApp reminders (public opt-in, no auth).
             -- One row per (submission, kind); rows from one submission share a
             -- token so the unsubscribe link removes the whole signup at once.
@@ -1125,6 +1192,145 @@ def log_mobile_event(event_type, sid=None, tab=None, carrier=None, src=None,
             conn.close()
     except Exception:
         pass
+
+
+def count_mobile_events(event_type, since_iso, campaign=None, db_path=None):
+    """How many /mobile-deals events of one type since an ISO timestamp (UTC).
+    Used as the global daily cap on paid bill scans; 0 on any error."""
+    try:
+        conn = _connect(db_path)
+        try:
+            sql = "SELECT COUNT(*) FROM mobile_events WHERE event_type = ? AND created_at >= ?"
+            args = [event_type, since_iso]
+            if campaign is not None:
+                sql += " AND campaign = ?"
+                args.append(campaign)
+            return int(conn.execute(sql, args).fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def _insert_bill_stat_lines(conn, bill_id, lines):
+    from bill_stats import LINE_COLUMNS
+    cols = ("bill_id",) + LINE_COLUMNS
+    sql = f"INSERT INTO bill_stat_lines ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
+    conn.executemany(sql, [(bill_id,) + tuple(ln.get(c) for c in LINE_COLUMNS) for ln in lines])
+
+
+def save_bill_stat(bill, lines, edit_hours=None, db_path=None):
+    """Store one anonymous bill (bill_stats.bill_row + line_rows). Returns the
+    random edit key for a same-visit correction, or None on any error (the
+    stats must never break the visitor's answer). Also erases expired keys."""
+    import secrets
+    from bill_stats import BILL_COLUMNS, EDIT_HOURS
+    now = datetime.now(timezone.utc)
+    until = (now + timedelta(hours=edit_hours or EDIT_HOURS)).replace(minute=0, second=0, microsecond=0)
+    key = secrets.token_urlsafe(18)
+    try:
+        conn = _connect(db_path)
+        try:
+            conn.execute("UPDATE bill_stats SET edit_key = NULL, edit_until = NULL "
+                         "WHERE edit_until IS NOT NULL AND edit_until < ?", (now.isoformat(),))
+            cols = BILL_COLUMNS + ("edit_key", "edit_until")
+            cur = conn.execute(
+                f"INSERT INTO bill_stats ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                tuple(bill.get(c) for c in BILL_COLUMNS) + (key, until.isoformat()))
+            _insert_bill_stat_lines(conn, cur.lastrowid, lines)
+            conn.commit()
+            return key
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
+def update_bill_stat(edit_key, bill, lines, db_path=None):
+    """Replace the row a live edit key points at (the visitor corrected the
+    reading or recomputed a typed bill). Keeps the row's day / source / lang /
+    is_test; a scan becomes corrected=1. True when a row was replaced."""
+    from bill_stats import BILL_COLUMNS
+    if not isinstance(edit_key, str) or not 10 <= len(edit_key) <= 64:
+        return False
+    # kept from the stored row: what a browser copy does not carry or must not change
+    keep = {"day", "source", "lang", "is_test", "corrected", "confidence",
+            "billing_period", "total_amount", "carrier_other"}
+    try:
+        conn = _connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT id, source FROM bill_stats WHERE edit_key = ? AND edit_until >= ?",
+                (edit_key, datetime.now(timezone.utc).isoformat())).fetchone()
+            if not row:
+                return False
+            bill_id, source = row
+            cols = [c for c in BILL_COLUMNS if c not in keep]
+            sets = ", ".join(f"{c} = ?" for c in cols)
+            conn.execute(
+                f"UPDATE bill_stats SET {sets}, corrected = ?, "
+                "billing_period = COALESCE(?, billing_period), "
+                "total_amount = COALESCE(?, total_amount), "
+                "carrier_other = CASE WHEN ? IS NULL THEN carrier_other ELSE 0 END "
+                "WHERE id = ?",
+                tuple(bill.get(c) for c in cols)
+                + (1 if source == "scan" else 0, bill.get("billing_period"),
+                   bill.get("total_amount"), bill.get("carrier"), bill_id))
+            conn.execute("DELETE FROM bill_stat_lines WHERE bill_id = ?", (bill_id,))
+            _insert_bill_stat_lines(conn, bill_id, lines)
+            conn.commit()
+            return True
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
+def count_bill_stats(day, source=None, db_path=None):
+    """Rows stored on one day (optionally of one source); 0 on any error."""
+    try:
+        conn = _connect(db_path)
+        try:
+            sql, args = "SELECT COUNT(*) FROM bill_stats WHERE day = ?", [day]
+            if source:
+                sql += " AND source = ?"
+                args.append(source)
+            return int(conn.execute(sql, args).fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def get_bill_stat_rows(days=None, source=None, include_test=False, db_path=None):
+    """-> (bills, lines) as lists of dicts, for bill_stats.summarize and the
+    CSV export. Never returns the edit key. days=None = everything."""
+    from bill_stats import BILL_COLUMNS, LINE_COLUMNS
+    where, args = [], []
+    if days:
+        where.append("b.day >= ?")
+        args.append((datetime.now().date() - timedelta(days=int(days) - 1)).isoformat())
+    if source in ("scan", "manual"):
+        where.append("b.source = ?")
+        args.append(source)
+    if not include_test:
+        where.append("b.is_test = 0")
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = _connect(db_path)
+    try:
+        conn.row_factory = sqlite3.Row
+        bills = [dict(r) for r in conn.execute(
+            f"SELECT b.id, {', '.join('b.' + c for c in BILL_COLUMNS)} FROM bill_stats b{clause} "
+            f"ORDER BY b.id", args)]
+        if not bills:
+            return [], []
+        lines = [dict(r) for r in conn.execute(
+            f"SELECT l.bill_id, {', '.join('l.' + c for c in LINE_COLUMNS)} FROM bill_stat_lines l "
+            f"JOIN bill_stats b ON b.id = l.bill_id{clause} "
+            f"ORDER BY l.bill_id, l.idx", args)]
+        return bills, lines
+    finally:
+        conn.close()
 
 
 def get_esim_analytics(days=30, db_path=None):
