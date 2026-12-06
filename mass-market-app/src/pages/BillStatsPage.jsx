@@ -192,8 +192,8 @@ export default function BillStatsPage() {
 
       {s && c.bills === 0 && (
         <div className="bg-white rounded-xl border border-[#e0cdb5] p-8 text-center text-sm text-[#7d5f40]" role="status">
-          {tt('עוד לא נותחו חשבונות בטווח הזה. כל חשבון שייסרק או יוזן בלשונית "ניתוח חשבון" יופיע כאן.',
-            'No bills checked in this range yet. Every bill scanned or typed in the "Bill check" tab will show up here.')}
+          {tt('עוד לא נותחו חשבונות בטווח הזה. כל חשבון שייסרק או יוזן בבדיקת החשבון יופיע כאן.',
+            'No bills checked in this range yet. Every bill scanned or typed in the bill check will show up here.')}
         </div>
       )}
 

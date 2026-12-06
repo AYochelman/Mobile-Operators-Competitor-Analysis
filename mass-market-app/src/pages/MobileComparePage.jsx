@@ -69,9 +69,9 @@ const T = {
     heroTitle: 'כמה עולה חבילת סלולר היום?',
     heroSub: 'השוואת מחירים חינמית של חבילות הסלולר בישראל, בלי הרשמה. כל 10 המפעילים, מחירים שנאספים מאתרי המפעילים פעמיים ביום.',
     updated: 'המחירים עודכנו',
+    billCtaQ: 'החשבון גבוה מידי?', billCtaGo: 'לחצו לבדיקה',
     tabs: [
       { v: 'domestic', l: 'סלולר בישראל' },
-      { v: 'bill', l: 'ניתוח חשבון' },
       { v: 'roaming', l: 'חבילות לחו"ל' },
       { v: 'content', l: 'שירותים נוספים' },
       { v: 'coverage', l: 'בדיקת כיסוי' },
@@ -240,9 +240,9 @@ const T = {
     heroTitle: 'How much should a mobile plan cost?',
     heroSub: 'Free comparison of Israeli mobile plans, no sign-up. All 10 carriers, with prices collected from the carriers’ sites twice a day.',
     updated: 'Prices updated',
+    billCtaQ: 'Bill too high?', billCtaGo: 'Tap to check',
     tabs: [
       { v: 'domestic', l: 'Plans in Israel' },
-      { v: 'bill', l: 'Bill check' },
       { v: 'roaming', l: 'Roaming abroad' },
       { v: 'content', l: 'Add-on services' },
       { v: 'coverage', l: 'Coverage check' },
@@ -434,6 +434,18 @@ const CSS = `
 #mobile-app .hero h1{font-size:25px;font-weight:800;line-height:1.2;margin-bottom:9px}
 #mobile-app .hero p{font-size:14.5px;line-height:1.5;opacity:.9;max-width:42ch}
 #mobile-app .updated{display:inline-flex;align-items:center;gap:7px;margin-top:14px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600}
+#mobile-app .bill-cta{display:flex;align-items:center;gap:12px;width:100%;max-width:440px;margin-top:18px;padding:12px 16px 12px 14px;border:0;border-radius:18px;background:#fff;color:var(--ink);font:inherit;text-align:start;cursor:pointer;box-shadow:0 12px 30px rgba(20,8,0,.28);transition:transform .16s ease,box-shadow .16s ease}
+#mobile-app .bill-cta:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(20,8,0,.34)}
+#mobile-app .bill-cta:active{transform:translateY(0) scale(.985)}
+#mobile-app .bill-cta.on{box-shadow:0 0 0 3px var(--c2),0 12px 30px rgba(20,8,0,.28)}
+#mobile-app .bill-cta-ico{flex:none;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:var(--c2);color:#fff}
+#mobile-app .bill-cta-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;line-height:1.25}
+#mobile-app .bill-cta-q{font-size:17px;font-weight:800;color:var(--ink)}
+#mobile-app .bill-cta-go{font-size:14px;font-weight:700;color:#8f3f16}
+#mobile-app .bill-cta-arr{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--cream);color:var(--c1);font-size:17px;font-weight:800;transition:transform .16s ease}
+#mobile-app[dir=rtl] .bill-cta:hover .bill-cta-arr{transform:translateX(-3px)}
+#mobile-app[dir=ltr] .bill-cta:hover .bill-cta-arr{transform:translateX(3px)}
+@media (prefers-reduced-motion:reduce){#mobile-app .bill-cta,#mobile-app .bill-cta-arr{transition:none}#mobile-app .bill-cta:hover,#mobile-app .bill-cta:hover .bill-cta-arr{transform:none}}
 #mobile-app .dot{width:7px;height:7px;border-radius:50%;background:#7fd99b;box-shadow:0 0 0 3px rgba(127,217,155,.25);}
 @keyframes mpulse{50%{box-shadow:0 0 0 6px rgba(127,217,155,.08)}}
 #mobile-app main{padding:14px 16px 8px;display:flex;flex-direction:column;gap:18px;flex:1}
@@ -1496,6 +1508,20 @@ export default function MobileComparePage() {
           </div>
           <h1>{t.heroTitle}</h1>
           <p>{t.heroSub}</p>
+          <button type="button" className={`bill-cta${tab === 'bill' ? ' on' : ''}`}
+            aria-pressed={tab === 'bill'} aria-label={`${t.billCtaQ} ${t.billCtaGo}`}
+            onClick={() => pickTab('bill')}>
+            <span className="bill-cta-ico" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" />
+              </svg>
+            </span>
+            <span className="bill-cta-txt">
+              <span className="bill-cta-q">{t.billCtaQ}</span>
+              <span className="bill-cta-go">{t.billCtaGo}</span>
+            </span>
+            <span className="bill-cta-arr" aria-hidden="true">{t.dir === 'rtl' ? '←' : '→'}</span>
+          </button>
           {updatedStr && <div className="updated"><span className="dot" /><span>{updatedStr}</span></div>}
         </header>
 
