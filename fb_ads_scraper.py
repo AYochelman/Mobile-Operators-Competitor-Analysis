@@ -293,6 +293,9 @@ def _roaming_perks(t: str) -> list[str]:
     if m:
         perks.append(f"מסלול {m.group(1)}")
     perks.append('גלישה ושיחות בחו"ל כלולות במחיר המנוי')
+    m = re.search(r"ב-?\s*(\d{2,3})\s*יעדים", t)
+    if m:
+        perks.append(f"גלישה ושיחות ב-{m.group(1)} יעדים")
     m = re.search(r"בכל חודש[^.\n]{0,20}?(\d+)\s*GB[^.\n]{0,15}בחו\"ל", t)
     if m:
         line = f'{m.group(1)}GB גלישה בחו"ל בכל חודש'
@@ -306,6 +309,10 @@ def _roaming_perks(t: str) -> list[str]:
     m = re.search(r"(\d+)\s*GB\s*גלישה\s*נוספים\s*בחו\"ל", t)
     if m and "אונליין" in t:
         perks.append(f'הטבה למצטרפים אונליין: {m.group(1)}GB גלישה נוספים בחו"ל')
+    # "מתניידים אונליין? מקבלים 5GB גלישה נוספת לשנה שלמה" (2026-11 copy)
+    m = re.search(r"(\d+)\s*GB\s*(?:גלישה\s*)?(?:נוספת|נוספים)\s*לשנה", t)
+    if m and "אונליין" in t:
+        perks.append(f"הטבה למתניידים אונליין: {m.group(1)}GB גלישה נוספת לשנה")
     return perks
 
 
@@ -344,6 +351,8 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
         perks.append(f"דמי חיבור חד-פעמיים {float(m.group(1)):g} ₪ לקו")
     if "בלתי קצובה" in t:
         perks.append("המחיר לתקופה בלתי קצובה")
+    if re.search(r"מחיר\s*קבוע\s*לכל\s*החיים", t):
+        perks.append("מחיר קבוע לכל החיים")
     if roaming:
         perks = _roaming_perks(t) + perks
 
@@ -387,9 +396,14 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
                   + r"\s*לחודש", t)
     if m:
         add(1, m.group(1))
-    m = re.search(r"החל\s*מ-?\s*" + _PRICE + r"\s*לחודש", t)
-    if m and (data_gb or allow_no_gb):
-        add(1, m.group(1) or m.group(2), from_price=True)
+    #     "מ-39 ₪ לחודש" without "החל" is the same "from" price (Neptucom,
+    #     2026-11). Not "יותר מ-200 ₪" / "פחות מ-": a comparison, not an offer.
+    for m in re.finditer(r"(?:החל\s*מ-?|(?<![א-ת])מ-)\s*" + _PRICE + r"\s*לחודש", t):
+        if re.search(r"(?:יותר|פחות)\s*$", t[:m.start()]):
+            continue
+        if data_gb or allow_no_gb:
+            add(1, m.group(1) or m.group(2), from_price=True)
+        break
     # 3) bundle total: "5 מנויים ב-100 ₪" / "שני קווי סלולר ב-55 ₪" (a price
     #    followed by "למנוי"/"לקו" is per line, not a total)
     for n, price, per_line in bundles:
