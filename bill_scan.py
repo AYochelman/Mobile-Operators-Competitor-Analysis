@@ -17,8 +17,11 @@ Two halves:
   picks: the cheapest plan that covers it, the cheapest on the SAME host
   network (same reception as today, coverage.CARRIER_HOST_NETWORK), the
   cheapest that keeps today's terms, and the cheapest at the current carrier
-  (a plan change without moving). Then a household view: every line at one
-  carrier. Costs are FIRST-YEAR, so a promo price counts only for its months
+  (a plan change without moving). Multi-line prices ("25 ₪ a line for 3
+  lines") are never offered to a single line; they only enter the household
+  view - every line at one carrier - and only when enough lines take that same
+  plan. When a line has no price, the household totals are withheld (partial)
+  rather than summed over the priced lines. Costs are FIRST-YEAR, so a promo price counts only for its months
   (the same rule /agent-desk uses), and a discount on the bill that ends inside
   the year counts only until it ends.
 
@@ -438,6 +441,10 @@ def _hosts(carrier, host_map):
 
 
 def _eligible(p, ln, household_lines):
+    """Can plan `p` serve line `ln`? A multi-line (conditional) price needs
+    `household_lines` lines moving onto it together, so a one-line verdict
+    passes household_lines=1 and never sees it; only the all-at-one-carrier
+    view (_carrier_total) checks how many lines really take it."""
     if p.get("price") is None:
         return False
     f = p.get("facets") or {}
@@ -493,7 +500,11 @@ def _worth(saving, year_now):
     return saving is not None and saving >= max(MIN_SAVING_YEAR, MIN_SAVING_SHARE * (year_now or 0))
 
 
-def recommend_line(ln, idx, carrier, plans, host_map, household_lines, today):
+def recommend_line(ln, idx, carrier, plans, host_map, today):
+    """One line on its own. Multi-line prices are left out on purpose: moving
+    just this line cannot meet "N lines" (the 50/10/10 bill was told to move
+    the 50 ₪ line to a 25 ₪-a-line-for-3 price and save 300 ₪, while moving all
+    three would have cost 60 ₪ more). Those prices live in the household view."""
     year_now = line_year_cost(ln, today)
     need, basis = line_need(ln)
     cur_hosts = _hosts(carrier, host_map)
@@ -504,7 +515,7 @@ def recommend_line(ln, idx, carrier, plans, host_map, household_lines, today):
         out["verdict"] = "missing_price"
         return out
 
-    eligible = sorted((p for p in plans if _eligible(p, ln, household_lines)), key=_sort_key)
+    eligible = sorted((p for p in plans if _eligible(p, ln, 1)), key=_sort_key)
     covering = [p for p in eligible if _data(p) >= need]
     floor = INF if ln.get("data_unlimited") else (ln.get("data_allowance_gb") or need)
     if ln["line_type"] == "kosher":
@@ -550,11 +561,61 @@ def recommend_line(ln, idx, carrier, plans, host_map, household_lines, today):
     return out
 
 
+def _carrier_total(c, lines, plans, today, cur_hosts, host_map):
+    """Cheapest way to put EVERY line at carrier `c`: (annual total, picks), or
+    None when some line has no plan there. A multi-line price counts only when
+    at least its required number of lines take that same plan; the other lines
+    keep their own cheapest single-line plan."""
+    needs = [line_need(ln)[0] for ln in lines]
+    base = []
+    for ln, need in zip(lines, needs):
+        cand = sorted((p for p in plans if p["carrier"] == c and not p.get("price_conditional")
+                       and _eligible(p, ln, 1) and _data(p) >= need), key=_sort_key)
+        base.append(cand[0] if cand else None)
+    best = None
+    if all(base):
+        best = (sum(first_year_cost(p) for p in base), list(base))
+    for p in plans:
+        if p["carrier"] != c or not p.get("price_conditional"):
+            continue
+        req = required_lines(p)
+        if not req or req > len(lines):
+            continue
+        cost = first_year_cost(p)
+        fits = [i for i, (ln, need) in enumerate(zip(lines, needs))
+                if _eligible(p, ln, len(lines)) and _data(p) >= need]
+        if len(fits) < req or any(base[i] is None for i in range(len(lines)) if i not in fits):
+            continue
+        # Lines with no single-line plan must take it; then the ones it saves most.
+        gain = sorted(fits, key=lambda i: -(INF if base[i] is None else first_year_cost(base[i]) - cost))
+        chosen = set(gain[:req]) | {i for i in gain[req:]
+                                    if base[i] is None or first_year_cost(base[i]) > cost}
+        assign = [p if i in chosen else base[i] for i in range(len(lines))]
+        total = sum(first_year_cost(x) for x in assign)
+        if best is None or total < best[0]:
+            best = (total, assign)
+    if best is None:
+        return None
+    picks = [_option(p, line_year_cost(ln, today), cur_hosts, host_map) for ln, p in zip(lines, best[1])]
+    return round(best[0], 2), picks
+
+
 def _household(bill, plans, host_map, lines_out, today):
     priced = [(ln, lo) for ln, lo in zip(bill["lines"], lines_out) if lo["current_annual"] is not None]
     n = len(bill["lines"])
     if not priced:
         return None
+    verdicts = {lo["verdict"] for _, lo in priced}
+    verdict = ("switch" if "switch" in verdicts else "change_plan" if "change_plan" in verdicts
+               else "stay")
+    missing = n - len(priced)
+    if missing:
+        # A whole-bill total or saving with a line left out would be wrong (and
+        # a multi-line price cannot be weighed without every line's price): the
+        # per-line answers stand, the household numbers are withheld.
+        return {"lines": n, "missing_price_lines": missing, "partial": True,
+                "current_annual": None, "current_monthly": None, "best_annual": None,
+                "saving_annual": None, "best_single": None, "verdict": verdict}
     cur_total = round(sum(lo["current_annual"] for _, lo in priced), 2)
     mixed = 0.0
     for _, lo in priced:
@@ -562,31 +623,20 @@ def _household(bill, plans, host_map, lines_out, today):
     mixed = round(mixed, 2)
     best_single = None
     cur_hosts = _hosts(bill.get("carrier"), host_map)
-    if len(priced) >= 2:
+    if n >= 2:
+        lines = [ln for ln, _ in priced]
         for c in CARRIERS:
             if c == bill.get("carrier"):
                 continue
-            picks, total = [], 0.0
-            for ln, _ in priced:
-                need, _b = line_need(ln)
-                cand = sorted((p for p in plans if p["carrier"] == c and _eligible(p, ln, n)
-                               and _data(p) >= need), key=_sort_key)
-                if not cand:
-                    break
-                o = _option(cand[0], line_year_cost(ln, today), cur_hosts, host_map)
-                picks.append(o)
-                total += o["annual"]
-            else:
-                if best_single is None or total < best_single["annual"]:
-                    best_single = {"carrier": c, "annual": round(total, 2),
-                                   "saving_annual": round(cur_total - total, 2), "picks": picks,
-                                   "same_network": bool(cur_hosts & _hosts(c, host_map))}
+            got = _carrier_total(c, lines, plans, today, cur_hosts, host_map)
+            if got and (best_single is None or got[0] < best_single["annual"]):
+                best_single = {"carrier": c, "annual": got[0],
+                               "saving_annual": round(cur_total - got[0], 2), "picks": got[1],
+                               "same_network": bool(cur_hosts & _hosts(c, host_map))}
         if best_single and not _worth(best_single["saving_annual"], cur_total):
             best_single = None
-    verdicts = {lo["verdict"] for _, lo in priced}
-    verdict = ("switch" if "switch" in verdicts else "change_plan" if "change_plan" in verdicts
-               else "stay")
-    return {"lines": n, "current_annual": cur_total, "current_monthly": round(cur_total / 12, 2),
+    return {"lines": n, "missing_price_lines": 0, "partial": False,
+            "current_annual": cur_total, "current_monthly": round(cur_total / 12, 2),
             "best_annual": mixed, "saving_annual": round(cur_total - mixed, 2),
             "best_single": best_single, "verdict": verdict}
 
@@ -624,8 +674,7 @@ def recommend(bill, plans, host_map, today=None, updated_at=None):
     """The whole answer for a normalized bill. `plans` = the /api/mobile/compare
     feed's plans; `host_map` = carrier -> host network(s)."""
     today = today or date.today()
-    n = len(bill.get("lines") or [])
-    lines_out = [recommend_line(ln, i, bill.get("carrier"), plans, host_map, n, today)
+    lines_out = [recommend_line(ln, i, bill.get("carrier"), plans, host_map, today)
                  for i, ln in enumerate(bill.get("lines") or [])]
     return {
         "household": _household(bill, plans, host_map, lines_out, today),
