@@ -27,6 +27,7 @@ const CARRIER_PATTERNS = [
   ['xfinity', /xfinity\s*mobile/gi],
   ['spectrum', /spectrum\s*mobile/gi],
   ['tmobile', /t-?mobile/gi],
+  ['tmobile', /\bsprint\b/gi], // Sprint customers moved to T-Mobile (2020-2023)
   ['att', /\bat\s*&\s*t\b|\batt\.com\b/gi],
   ['verizon', /verizon(?:\s*wireless)?/gi],
 ]
@@ -45,14 +46,21 @@ const num = (s) => parseFloat(String(s).replace(/,/g, ''))
 // subtotal BEFORE surcharges and taxes ("Monthly Charges $192.99" vs
 // "Total Current Charges $213.71"), and taxes are subtracted from the total later.
 // \s* after "total": scanned bills drop the space ("TotalCurrent Charges").
+// DUE_LINE: Verizon's 2018+ layout prints the total alone above "Due December 2".
+// "Total for Wireless" first: a bundled AT&T bill also totals internet and TV.
+const DUE_LINE = 'DUE_LINE'
 const TOTAL_PATTERNS = [
+  /total\s+for\s+wireless[^$\d\n]{0,25}/i,
   /(?:total\s*)?(?:current|this\s+month'?s?)\s+charges?\s*(?:total)?[^$\d\n]{0,25}/i,
   /total\s*(?:new\s+)?charges?\s*(?:this\s+(?:month|period|bill))?[^$\d\n]{0,25}/i,
+  DUE_LINE,
+  /total\s+services[^$\d\n]{0,25}/i,
   /monthly\s+charges?\s*(?:total)?[^$\d\n]{0,25}/i,
   /(?:new\s+)?balance\s+due[^$\d\n]{0,25}/i,
   /total\s+(?:amount\s+)?due[^$\d\n]{0,25}/i,
   /amount\s+due[^$\d\n]{0,25}/i,
   /total\s+(?:payment|bill)[^$\d\n]{0,25}/i,
+  /\btotal[ \t]+(?=\$)/i, // last resort: "Total $85.97"
 ]
 
 const PHONE_RE = /(?<!\d)\(?([2-9]\d{2})\)?[\s.-]?([2-9]\d{2})[\s.-]?(\d{4})(?!\d)/g
@@ -64,7 +72,7 @@ function pickCarrier(text) {
   let masked = text
   for (const [id, re] of CARRIER_PATTERNS) {
     const n = (masked.match(re) || []).length
-    if (n) counts[id] = n
+    if (n) counts[id] = (counts[id] || 0) + n
     masked = masked.replace(re, ' ') // so "Metro by T-Mobile" is not counted again as T-Mobile
   }
   const ids = Object.keys(counts)
@@ -79,7 +87,9 @@ function pickCarrier(text) {
 
 function pickTotal(text) {
   for (const re of TOTAL_PATTERNS) {
-    const m = new RegExp(re.source + MONEY, 'i').exec(text)
+    const m = re === DUE_LINE
+      ? /^[ \t]*\$[ \t]?(\d{1,4}(?:,\d{3})*\.\d{2})[ \t]*\n[ \t]*due\s+(?:by\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|\d)/im.exec(text)
+      : new RegExp(re.source + MONEY, 'i').exec(text)
     if (m) {
       const v = num(m[1])
       if (v > 0 && v < 5000) return v
@@ -92,7 +102,7 @@ function pickLines(text) {
   // an explicit count wins: "4 lines", "Lines (4)", "Number of lines: 4"
   // (same line only, and never the cents of an amount such as "$105.00\nLines")
   // ("Total bill for 4 phones" on older Verizon bills)
-  const explicitRe = /(?:(?<![.,$\d])\b(\d{1,2})[ \t]+(?:(?:phone[ \t]+|voice[ \t]+|wireless[ \t]+)?lines?|(?:mobile[ \t]+|cell[ \t]+)?phones)\b)|(?:lines?[ \t]*[(:][ \t]*(\d{1,2}))/gi
+  const explicitRe = /(?:(?<![.,$\d])\b(\d{1,2})[ \t]+(?:(?:phone[ \t]+|voice[ \t]+|wireless[ \t]+|mobile[ \t]+)?lines?|(?:mobile[ \t]+|cell[ \t]+)?phones)\b)|(?:lines?[ \t]*[(:][ \t]*(\d{1,2}))/gi
   for (const m of text.matchAll(explicitRe)) {
     const n = parseInt(m[1] || m[2], 10)
     if (n >= 1 && n <= 12) return n
@@ -118,13 +128,15 @@ function pickDevicePayments(text) {
   // Per-month installments ("Device payment 12 of 36 $27.78"), never the
   // remaining balance or the financed total.
   const re = new RegExp(String.raw`(?:device|equipment|phone|iphone|galaxy|pixel)[^\n$]{0,40}?(?:payment|installment|agreement|plan)\b[^\n$]{0,40}?` + MONEY, 'gi')
+  // any device name before "Installment Plan 20 of 24 $27.09" (AT&T: "APPLE16GB – ...")
+  const plan = new RegExp(String.raw`installment(?:\s+plan)?\s+\d{1,2}\s+of\s+\d{1,2}\b[^\n$]{0,20}?` + MONEY, 'gi')
   const seen = new Set()
   let sum = 0
-  for (const m of text.matchAll(re)) {
+  for (const m of [...text.matchAll(re), ...text.matchAll(plan)]) {
     const ctx = m[0].toLowerCase()
     if (/remaining|balance|financed|paid\s+off|total\s+cost|full\s+price|retail/.test(ctx)) continue
     const v = num(m[1])
-    const key = `${v}|${m.index}`
+    const key = m.index + m[0].length // the amount's position: both patterns may match it
     if (v > 0 && v < 200 && !seen.has(key)) { seen.add(key); sum += v }
   }
   return sum > 0 ? Math.round(sum * 100) / 100 : null
@@ -265,8 +277,18 @@ export function parseBillText(text) {
   // Cable companies (Xfinity, Spectrum) send home internet / TV on one bill and
   // mobile on another. A bill full of internet / TV terms with no phone lines
   // and no data usage is not a phone bill: its total must not be compared.
-  const homeTerms = (t.match(/\binternet\b|wi-?fi\b|\bmbps\b|tv\s+box|streaming\s+tv|\bcable\b|broadband|\bmodem\b|\bgateway\b|\bxfi\b/gi) || []).length
-  out.kind = homeTerms >= 3 && out.lines == null && out.dataGb == null ? 'home' : 'mobile'
+  // Weighed against mobile terms, so a home-phone (landline) or TV bill with a
+  // phone number on it is caught too (AT&T DIRECTV / U-verse samples, 2026-12-05).
+  const count = (re) => (t.match(re) || []).length
+  const home = count(/\binternet\b|wi-?fi\b|\bmbps\b|broadband|\bmodem\b|\bgateway\b|\bxfi\b|u-?verse|directv|\bchannels?\b|\bdvr\b|receiver|tv\s+box|streaming\s+tv|\bcable\b|\btv\b|local\s+(?:service|calling|line)|long\s+distance|landline|home\s+phone|residential|subscriber\s+line/gi)
+  const mobile = count(/wireless|\bmobile\b|cellular|smartphone|iphone|galaxy|\bdata\b|roaming|\btext(?:ing)?\b|messag|installment/gi)
+  // Not a bill at all (a price list, an agreement, a brochure): no total and
+  // hardly any billing words ("billing cycle" is not one: agreements and price
+  // sheets use it all the time).
+  const billWords = count(/bill\s+date|statement\s+date|invoice\s+(?:date|number|#)|amount\s+due|total\s+due|due\s+date|due\s+by|account\s+(?:number|#)|previous\s+balance/gi)
+  out.kind = home >= 2 && home > mobile * 1.2 ? 'home'
+    : out.total == null && billWords < 2 ? 'other'
+      : 'mobile'
   return out
 }
 

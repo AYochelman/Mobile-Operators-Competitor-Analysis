@@ -218,6 +218,81 @@ test('older t-mobile: column taxes, called numbers are not lines', () => {
   assert.equal(r.lines, 1) // only the itemized line, not the 4 numbers it called
 })
 
+// Sprint (now T-Mobile): labels with dot leaders, amounts in a column, "Total $85.97"
+const SPRINT = `Sprint
+Bill Period Bill Date
+Nov 05- Dec 04 Dec 08,2013
+Surcharges..........................................................................
+Government Taxes & Fees............................................................
+Total
+$78.39
+$3.73
+$3.85
+$85.97 Total $85.97 (2C)`
+
+// Verizon 2018+ layout: the total stands alone above "Due <date>"
+const VERIZON_NEW = `Questions? Visit vzw.com/contactus
+This example includes a shared plan with 2 mobile lines.
+The Verizon Plan Large 6GB $48.00
+Surcharges $3.94
+Taxes and government fees $4.10
+$124.87
+Due December 2
+Billing period Oct 8, 2018 to Nov 7, 2018 | Account# 0000000-00001
+Monthly charges $116.83 Monthly charges $116.83`
+
+// AT&T guide: "Total services $ 145.49", device named only as "APPLE16GB"
+const ATT_V0 = `Account number: 000000000
+Total services $ 145.49
+Total due
+Monthly charges Oct 08 – Nov 07
+4. APPLE16GB – Installment Plan 20 of 24 $27.09
+AT&T Wireless`
+
+// AT&T DIRECTV: a TV bill with a phone number on it
+const DIRECTV = `AT&T DIRECTV
+Account number 000000000
+Amount due $187.53
+Your phone number 314-555-0100
+Premier package with HD DVR service
+Receiver fees, additional channels, premium movie channels
+TV service from DIRECTV
+Wireless offers from AT&T`
+
+// A price sheet: no total, no billing words
+const PRICE_SHEET = `Verizon Wireless Pricing Sheet
+Monthly Anytime Voice Minutes, billing cycle
+100 $23.98 $2.00
+200 $27.29 $2.00
+Data overage is $15/GB, unused allowance does not carry to the next billing cycle`
+
+test('sprint is read as t-mobile, last-resort total', () => {
+  const r = parseBillText(SPRINT)
+  assert.equal(r.carrier, 'tmobile')
+  assert.equal(r.total, 85.97)
+})
+
+test('verizon 2018+ layout: total above "Due", "2 mobile lines"', () => {
+  const r = parseBillText(VERIZON_NEW)
+  assert.equal(r.total, 124.87) // not the pre-tax "Monthly charges $116.83"
+  assert.equal(r.lines, 2)
+  assert.equal(r.kind, 'mobile')
+})
+
+test('at&t: total services, installment plan without a device word', () => {
+  const r = parseBillText(ATT_V0)
+  assert.equal(r.total, 145.49)
+  assert.equal(r.device, 27.09)
+})
+
+test('a tv bill and a price sheet are not phone bills', () => {
+  assert.equal(parseBillText(DIRECTV).kind, 'home')
+  assert.equal(parseBillText(PRICE_SHEET).kind, 'other')
+  for (const s of [VERIZON, TMOBILE, VISIBLE, METRO, VERIZON_OLD, ATT, TMOBILE_OLD]) {
+    assert.equal(parseBillText(s).kind, 'mobile')
+  }
+})
+
 test('unrelated text reads nothing', () => {
   const r = parseBillText('Hello world, this is not a phone bill.')
   assert.deepEqual(r.found, [])
