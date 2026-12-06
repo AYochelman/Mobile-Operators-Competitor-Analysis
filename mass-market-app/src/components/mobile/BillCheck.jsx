@@ -82,6 +82,7 @@ const COPY = {
       withRec: 'עם ההמלצה: כ-₪{y} בשנה.',
       single: 'כל {n} הקווים אצל {carrier}: כ-₪{y} בשנה, חיסכון של כ-₪{s}.',
       noPrice: 'חסר מחיר חודשי, ולכן אין השוואה. אפשר להוסיף אותו בתיקון הפרטים.',
+      partial: 'חסר מחיר חודשי ל-{n} מתוך {t} הקווים, ולכן אין סיכום או חיסכון לכל החשבון. ההשוואה לכל קו שיש לו מחיר מופיעה למטה, ואפשר להוסיף את המחיר החסר בתיקון הפרטים.',
       current: 'היום: ₪{m} לחודש · כ-₪{y} בשנה',
       need: 'נדרש: כ-{n}GB',
       basis: {
@@ -212,6 +213,7 @@ const COPY = {
       withRec: 'With the recommendation: about ₪{y} a year.',
       single: 'All {n} lines with {carrier}: about ₪{y} a year, saving about ₪{s}.',
       noPrice: 'No monthly price, so no comparison. It can be added under Correct the details.',
+      partial: '{n} of the {t} lines have no monthly price, so there is no total or saving for the whole bill. Each priced line is compared below, and the missing price can be added under Correct the details.',
       current: 'Today: ₪{m} / month · about ₪{y} a year',
       need: 'Needed: about {n}GB',
       basis: {
@@ -869,7 +871,7 @@ export default function BillCheck(props) {
   const h = result && result.household
   const curNets = (result && result.current_networks) || []
   const manyLines = Boolean(result && result.lines && result.lines.length > 1)
-  const minSave = h ? Math.max(result.thresholds?.min_saving_year ?? 60, (result.thresholds?.min_saving_share ?? 0.08) * h.current_annual) : 0
+  const minSave = h && !h.partial ? Math.max(result.thresholds?.min_saving_year ?? 60, (result.thresholds?.min_saving_share ?? 0.08) * h.current_annual) : 0
   // "All lines at X" only adds something when the per-line picks are not
   // already all at X, or when X's multi-line deal beats them.
   const recCarriers = new Set(((result && result.lines) || []).map((lo) => lo.recommended && lo.recommended.carrier).filter(Boolean))
@@ -970,7 +972,9 @@ export default function BillCheck(props) {
             {result && (
               <>
                 <div className="card" style={{ marginTop: 12 }}>
-                  {!h ? <p className="bill-p" style={{ marginTop: 0 }}>{r.noPrice}</p> : (
+                  {!h ? <p className="bill-p" style={{ marginTop: 0 }}>{r.noPrice}</p> : h.partial ? (
+                    <p className="bill-p" style={{ marginTop: 0 }}>{fill(r.partial, { n: h.missing_price_lines, t: h.lines })}</p>
+                  ) : (
                     <>
                       <div className={`bill-head${h.verdict !== 'stay' ? ' good' : ''}`}>
                         {h.verdict === 'switch' ? fill(r.saveSwitch, { n: money0(h.saving_annual) })

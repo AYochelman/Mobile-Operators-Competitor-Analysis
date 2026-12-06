@@ -161,12 +161,53 @@ def test_minutes_used_filters_small_minute_caps():
 def test_household_of_four_sees_the_multi_line_deal_and_one_carrier_total():
     lines_ = [line(monthly_price=49.9, data_used_gb=40) for _ in range(4)]
     r = bs.recommend({"carrier": "partner", "lines": lines_}, FEED, HOSTS, today=TODAY)
-    assert r["lines"][0]["options"]["cheapest"]["plan_name"] == "4 קווים ב 100₪"
-    assert r["lines"][0]["options"]["cheapest"]["conditional_lines"] == 4
+    # one line alone can never meet "4 lines": the per-line answer skips that price
+    for lo in r["lines"]:
+        assert all(o["plan_name"] != "4 קווים ב 100₪" for o in lo["alternatives"])
+        assert lo["recommended"]["conditional_lines"] is None
     hh = r["household"]
     assert hh["lines"] == 4 and hh["current_annual"] == round(49.9 * 12 * 4, 2)
     assert hh["best_single"]["carrier"] == "rami_levy" and hh["best_single"]["saving_annual"] > 0
+    assert [p["plan_name"] for p in hh["best_single"]["picks"]] == ["4 קווים ב 100₪"] * 4
+    assert hh["best_single"]["annual"] == round(22.0 * 12 * 4, 2)
     assert hh["verdict"] == "switch"
+
+
+TRIO = [P("pelephone", "3 קווים ב 75₪", 25.0, 500, cond=True),
+        P("pelephone", "קו בודד", 55.0, 500)]
+
+
+def test_multi_line_price_is_not_sold_to_one_line_of_a_cheap_household():
+    # the reported bill: 50 + 10 + 10 a month. Moving only the 50 line to
+    # "25 a line for 3" is not a real offer, and moving all three costs more.
+    lines_ = [line(monthly_price=50, data_used_gb=20), line(monthly_price=10, data_used_gb=5),
+              line(monthly_price=10, data_used_gb=5)]
+    r = bs.recommend({"carrier": "cellcom", "lines": lines_}, TRIO, HOSTS, today=TODAY)
+    lo = r["lines"][0]
+    assert lo["recommended"] is None and lo["verdict"] == "stay"
+    assert lo["alternatives"] == [] and lo["options"]["cheapest"]["plan_name"] == "קו בודד"
+    hh = r["household"]
+    assert hh["current_annual"] == 840 and hh["saving_annual"] == 0 and hh["verdict"] == "stay"
+    assert hh["best_single"] is None                 # 3 x 25 x 12 = 900 > 840
+
+
+def test_multi_line_price_counts_only_when_enough_lines_take_it():
+    lines_ = [line(monthly_price=60, data_used_gb=20) for _ in range(3)]
+    hh = bs.recommend({"carrier": "cellcom", "lines": lines_}, TRIO, HOSTS, today=TODAY)["household"]
+    assert hh["best_single"]["annual"] == 25 * 12 * 3
+    assert {p["plan_name"] for p in hh["best_single"]["picks"]} == {"3 קווים ב 75₪"}
+    # two lines cannot use a 3-line price: single-line plans only
+    two = bs.recommend({"carrier": "cellcom", "lines": lines_[:2]}, TRIO, HOSTS, today=TODAY)["household"]
+    assert two["best_single"] is None or all(p["plan_name"] == "קו בודד" for p in two["best_single"]["picks"])
+
+
+def test_household_numbers_withheld_when_a_line_has_no_price():
+    lines_ = [line(monthly_price=79.9, data_used_gb=20), line(data_used_gb=10)]
+    r = bs.recommend({"carrier": "pelephone", "lines": lines_}, FEED, HOSTS, today=TODAY)
+    assert r["lines"][0]["verdict"] == "switch" and r["lines"][1]["verdict"] == "missing_price"
+    hh = r["household"]
+    assert hh["partial"] is True and hh["missing_price_lines"] == 1
+    assert hh["current_annual"] is None and hh["saving_annual"] is None and hh["best_single"] is None
 
 
 def test_insights_cover_discount_device_roaming_addons_and_unknown_usage():
