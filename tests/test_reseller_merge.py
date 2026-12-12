@@ -131,3 +131,21 @@ def test_pelephone_join_colliding_names_get_the_price():
             "MAX 3000GB eSIM רק ב- 69 ₪ להצטרפות ")
     names = sorted(p["plan_name"] for p in pj.parse_plans(html))
     assert names == ["3000GB 5G Max – ב-59.9 ₪", "3000GB 5G Max – ב-69 ₪"]
+
+
+def test_bundle_word_name_uses_the_line_count_in_the_extras():
+    # 2026-12-12: rami_levy_landing "טריפל 3 ב-80" and the FB ad's
+    # "600GB - 3 מנויים ומעלה" are one offer; the bundle word used to make the
+    # landing row "multi" and the two cards stayed apart.
+    landing = {"reseller_id": "rami_levy_landing", "carrier": "rami_levy",
+               "plan_name": "טריפל 3 ב-80", "price": 26.67, "data_gb": 600.0,
+               "minutes": 5000, "sms": 5000, "seen_at": "2026-12-12",
+               "extras": ['26.67 ₪ לקו בהצטרפות 3 קווים (סה"כ 80 ₪)']}
+    fb = {"reseller_id": "fb_rami_levy_branches", "carrier": "rami_levy",
+          "plan_name": "600GB – 3 מנויים ומעלה – קמפיין פייסבוק", "price": 26.67,
+          "data_gb": 600.0, "minutes": 5000, "sms": 5000, "seen_at": "2026-12-12",
+          "extras": ['26.67 ₪ למנוי בהצטרפות 3 מנויים ומעלה (סה"כ 80 ₪)', "דור 5"]}
+    assert _reseller_min_lines(landing) == 3
+    assert len(merge_duplicate_reseller_offers([landing, fb])) == 1
+    # a bundle word with no count anywhere is still "multi"
+    assert _reseller_min_lines({"plan_name": "חבילת משפחת", "extras": []}) == "multi"

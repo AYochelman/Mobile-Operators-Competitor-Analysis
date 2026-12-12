@@ -4340,10 +4340,27 @@ ALWAYS_SHOW_RESELLER_IDS = {
 }
 
 
+# What a reseller / campaign row can add over the carrier's own rate card at the
+# SAME price: a price locked for more than a year, or a roaming package included.
+_RL_LONG_LOCK = re.compile(
+    r"(?:קבוע|נעול)\s*ל-?\s*(?:([2-9])\s*שנים|שנתיים|(\d{2})\s*חודשים)")
+_RL_ROAMING_INCLUDED = re.compile(r"חו[\"״׳']ל\s*(?:כלול|כלולה)")
+
+
+def _reseller_has_edge(plan):
+    text = _reseller_extras_text(plan)
+    m = _RL_LONG_LOCK.search(text)
+    if m and (m.group(1) or not m.group(2) or int(m.group(2)) > 12):
+        return True
+    return bool(_RL_ROAMING_INCLUDED.search(text))
+
+
 def filter_undominated_reseller_plans(reseller_plans, db_path=None):
     """Remove reseller plans that are dominated by the official carrier's own plans.
 
     Dominance: a carrier plan dominates a reseller plan if it offers >=data_gb at <=price.
+    At an EQUAL price a row with an edge (_reseller_has_edge: a price locked for more
+    than a year, bundled roaming) is kept - only a strictly cheaper plan hides it.
     Reseller plans with no comparable carrier offering (e.g. smaller GB tier the carrier
     doesn't publish) are always kept. data_gb=None is treated as unlimited (∞).
 
@@ -4375,6 +4392,9 @@ def filter_undominated_reseller_plans(reseller_plans, db_path=None):
 
     kept = []
     for rp in reseller_plans:
+        # A tie on price is no loss when the offer adds what the rate card
+        # lacks (a price locked beyond a year, bundled roaming) - 2026-12-12.
+        edge = _reseller_has_edge(rp)
         if rp.get("reseller_id") in ALWAYS_SHOW_RESELLER_IDS:
             kept.append(rp)
             continue
@@ -4389,7 +4409,8 @@ def filter_undominated_reseller_plans(reseller_plans, db_path=None):
             c_price = cp.get("price")
             if c_price is None:
                 continue
-            if _gb(cp.get("data_gb")) >= r_gb and c_price <= r_price:
+            if _gb(cp.get("data_gb")) >= r_gb and (
+                    c_price < r_price or (c_price == r_price and not edge)):
                 dominated = True
                 break
         if not dominated:
@@ -4449,11 +4470,13 @@ def _reseller_min_lines(plan):
         return int(m.group(1))
     if _RL_TWO.search(name):
         return 2
-    if _RL_BUNDLE_WORD.search(name):
-        return "multi"
     m = _RL_EXTRA.search(_reseller_extras_text(plan))
     if m:
+        # The extras' "בהצטרפות 3 קווים" beats a bare bundle word in the name
+        # ("טריפל 3 ב-80" is the same offer as "600GB - 3 מנויים ומעלה").
         return int(m.group(1) or m.group(2))
+    if _RL_BUNDLE_WORD.search(name):
+        return "multi"
     return None
 
 

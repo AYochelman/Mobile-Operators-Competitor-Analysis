@@ -250,6 +250,45 @@ PLANS = [
         ],
         "source_url": "https://mobile.rami-levy.co.il/Home/Landing/",
         "seen_at": "2026-06-11",
+    },    # --- 2026-12-12: "פלאפון - חבילות סלולר" (Pelephone discount plans) ---
+    # Transcribed from the ad image (the Ad Library card copy is just
+    # "להצטרפות >>"). Same reseller_id as the fb_ads_scraper entry, which
+    # replaces these rows if the copy ever becomes readable. Price PER LINE.
+    {
+        "reseller_id": "fb_pelephone_packages",
+        "carrier": "pelephone",
+        "plan_name": "1000GB – 3 מנויים ומעלה – קמפיין פייסבוק",
+        "price": 33.0,
+        "data_gb": 1000,
+        "minutes": 5000,
+        "sms": 5000,
+        "extras": [
+            "33 ₪ למנוי בהצטרפות 3 מנויים ומעלה (סה\"כ 99 ₪)",
+            "דור 5",
+            "מחיר לשנה, ללא התחייבות",
+            "מודעת פייסבוק של העמוד \"פלאפון - חבילות סלולר\" (פרטי ההצעה בתמונת המודעה)",
+            "למצטרפים חדשים, הצטרפות דרך טופס לידים במודעה",
+        ],
+        "source_url": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=IL&q=%D7%A4%D7%9C%D7%90%D7%A4%D7%95%D7%9F%20-%20%D7%97%D7%91%D7%99%D7%9C%D7%95%D7%AA%20%D7%A1%D7%9C%D7%95%D7%9C%D7%A8&search_type=keyword_unordered&media_type=all",
+        "seen_at": "2026-12-12",
+    },
+    {
+        "reseller_id": "fb_pelephone_packages",
+        "carrier": "pelephone",
+        "plan_name": "400GB – 4 מנויים ומעלה – קמפיין פייסבוק",
+        "price": 25.0,
+        "data_gb": 400,
+        "minutes": 3500,
+        "sms": 3500,
+        "extras": [
+            "25 ₪ למנוי בהצטרפות 4 מנויים ומעלה (סה\"כ 100 ₪)",
+            "דור 4",
+            "מחיר לשנה, ללא התחייבות",
+            "מודעת פייסבוק של העמוד \"פלאפון - חבילות סלולר\" (פרטי ההצעה בתמונת המודעה)",
+            "למצטרפים חדשים, הצטרפות דרך טופס לידים במודעה",
+        ],
+        "source_url": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=IL&q=%D7%A4%D7%9C%D7%90%D7%A4%D7%95%D7%9F%20-%20%D7%97%D7%91%D7%99%D7%9C%D7%95%D7%AA%20%D7%A1%D7%9C%D7%95%D7%9C%D7%A8&search_type=keyword_unordered&media_type=all",
+        "seen_at": "2026-12-12",
     },
 ]
 

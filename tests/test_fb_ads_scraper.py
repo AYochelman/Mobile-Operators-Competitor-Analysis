@@ -408,3 +408,57 @@ def test_2026_11_29_ids_are_registered_everywhere():
     assert "fb_must_not_miss" in ADV
     assert "fb_must_not_miss" in db.AUTO_SCRAPED_RESELLER_IDS
     assert "fb_must_not_miss" in notifier.RESELLER_NAMES
+
+
+# --- 2026-12-12: the 49.90 ₪ / 1000GB ad of "הצטרפות לפלאפון" (copied from the
+# live Ad Library). Markdown bold around the price, a maqaf after "ב", and the
+# fixed price written "קבוע ל־3 שנים" used to yield no plan at all.
+PELEPHONE_JOIN_1000 = """ממומן
+🔥 מחיר כזה עוד לא היה בפלאפון!
+מצטרפים למסלול 5G מטורף ב־**49.90 ₪ לחודש בלבד!**
+🔒 מחיר קבוע ל־3 שנים!
+✈️ חבילת חו״ל כלולה ומתחדשת בכל חודש!
+🚀 1000GB גלישה בארץ
+**גם בארץ, גם בחו״ל – במחיר אחד מנצח!**
+👇 לחצו עכשיו להצטרפות
+מחיר קבוע ל-3 שנים!
+Get Offer"""
+
+PELEPHONE_JOIN_4G = """ממומן
+🔥 מבצע מטורף בפלאפון! 🔥
+**4 קווים ב-100 ₪ בלבד לחודש!**
+⚡ מסלול דור 4 (4G)
+🌐 חבילת גלישה ענקית של 400GB
+📱 3,500 דקות ו-SMS
+🔒 מחיר לשנה!
+Get Offer"""
+
+
+def test_pelephone_join_1000gb_single_line_fixed_3_years():
+    assert _rows("fb_pelephone_join", PELEPHONE_JOIN_1000, PELEPHONE_JOIN_4G) == [
+        ("pelephone", "1000GB – קו בודד – קמפיין פייסבוק", 49.9, 1000.0),
+        ("pelephone", "400GB – 4 מנויים ומעלה – קמפיין פייסבוק", 25.0, 400.0)]
+    adv = ADV["fb_pelephone_join"]
+    by = {p["data_gb"]: p for p in
+          f.plans_from_body(adv, _body(adv["page_name"], PELEPHONE_JOIN_1000, PELEPHONE_JOIN_4G), "u")}
+    assert "מחיר קבוע ל-3 שנים" in by[1000.0]["extras"]
+    assert "דור 5" in by[1000.0]["extras"]
+    assert 'חבילת חו"ל כלולה ומתחדשת בכל חודש' in by[1000.0]["extras"]
+    assert "מחיר קבוע לשנה" in by[400.0]["extras"]
+    assert "דור 5" not in by[400.0]["extras"]
+
+
+def test_bundle_total_never_read_as_single_line_fallback():
+    # "4 קווים ב-100 ₪ בלבד לחודש" is a bundle: the last-resort single-line
+    # rule must not turn the 100 ₪ total into a one-line price.
+    rows = _rows("fb_pelephone_join", PELEPHONE_JOIN_4G)
+    assert [r[2] for r in rows] == [25.0]
+
+
+def test_pelephone_packages_registered_and_seeded():
+    import notifier
+    import seed_resellers
+    assert "fb_pelephone_packages" in ADV
+    assert "fb_pelephone_packages" in notifier.RESELLER_NAMES
+    seeded = [p for p in seed_resellers.PLANS if p["reseller_id"] == "fb_pelephone_packages"]
+    assert sorted((p["data_gb"], p["price"]) for p in seeded) == [(400, 25.0), (1000, 33.0)]
