@@ -361,6 +361,7 @@ RESELLER_NAMES = {
     "fb_neptucom":          "נפטוקום (מודעת פייסבוק)",
     "fb_deallink":          "דיללינק השוואת מחירים (מודעת פייסבוק)",
     "fb_must_not_miss":     "מבצעים שאסור לפספס (מודעת פייסבוק)",
+    "fb_pelephone_packages": "פלאפון - חבילות סלולר (מודעת פייסבוק)",
     "cellcomshefamr":       "סלקום שפרעם",
     "zorro":                "זורו",
 }
