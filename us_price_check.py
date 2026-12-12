@@ -15,13 +15,18 @@ and sends one Telegram summary. It changes nothing: the operator checks the
 page, fixes data/us_plans.json (and its verified_at), runs
 `python seed_us_plans.py`, and rebuilds the standalone site.
 
-Pages that cannot be read over plain HTTP (bot walls, JavaScript-only prices)
-are reported as "could not check", never as OK - they need a manual look.
+Pages that cannot be read over plain HTTP (403 bot walls, JavaScript-only
+prices) get a second try in one headless Chromium session (fetch_browser):
+T-Mobile, Mint and Tello answer 403 to requests but render fine in a browser
+(verified 2026-12-07). A page that fails both ways (Consumer Cellular sits
+behind a Cloudflare challenge) is reported as "could not check", never as OK -
+it needs a manual look. The browser step never tries to get past a challenge.
 The previous run's price set per URL is kept in data/us_price_check_state.json,
 so "this page's prices changed since last week" is reported too.
 
-    python us_price_check.py            # print the report
-    python us_price_check.py --notify   # and send it to Telegram
+    python us_price_check.py              # print the report
+    python us_price_check.py --notify     # and send it to Telegram
+    python us_price_check.py --no-browser # plain HTTP only
 """
 import argparse
 import html as _html
@@ -37,6 +42,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.path.join(HERE, "data", "us_price_check_state.json")
 STALE_DAYS = 45
 TIMEOUT = 20
+BROWSER_TIMEOUT_MS = 45000
+BROWSER_SETTLE_MS = 6000  # prices render client-side after DOMContentLoaded
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
 
@@ -89,6 +96,51 @@ def fetch(url, session=None):
     return True, r.text
 
 
+def _is_challenge(title):
+    t = (title or "").lower()
+    return "just a moment" in t or "attention required" in t or "access denied" in t
+
+
+def fetch_browser(urls):
+    """{url: (ok, html_or_reason)} for pages plain HTTP could not read, loaded in
+    ONE headless Chromium session. `domcontentloaded` + a fixed settle, not
+    `networkidle` (carrier pages never go idle, see CLAUDE.md). A bot-wall
+    challenge page is a failure; nothing here tries to get past it."""
+    if not urls:
+        return {}
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return {u: (False, "browser unavailable (playwright not installed)") for u in urls}
+    out = {}
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            ctx = browser.new_context(user_agent=UA, locale="en-US",
+                                      viewport={"width": 1366, "height": 900})
+            for url in urls:
+                page = ctx.new_page()
+                try:
+                    resp = page.goto(url, wait_until="domcontentloaded", timeout=BROWSER_TIMEOUT_MS)
+                    page.wait_for_timeout(BROWSER_SETTLE_MS)
+                    status = resp.status if resp else None
+                    if _is_challenge(page.title()):
+                        out[url] = (False, f"bot-wall challenge in the browser too (HTTP {status})")
+                    elif status and status >= 400:
+                        out[url] = (False, f"HTTP {status} in the browser too")
+                    else:
+                        out[url] = (True, page.content())
+                except Exception as e:  # noqa: BLE001 - one bad page must not stop the rest
+                    out[url] = (False, f"browser {type(e).__name__}")
+                finally:
+                    page.close()
+            browser.close()
+    except Exception as e:  # noqa: BLE001 - e.g. Chromium not installed
+        for u in urls:
+            out.setdefault(u, (False, f"browser failed to start ({type(e).__name__})"))
+    return out
+
+
 def age_days(verified_at, today=None):
     try:
         return ((today or date.today()) - datetime.strptime(verified_at, "%Y-%m-%d").date()).days
@@ -96,8 +148,11 @@ def age_days(verified_at, today=None):
         return None
 
 
-def check(plans=None, fetcher=None, today=None, state=None, pause=1.0):
-    """Run the check. fetcher(url) -> (ok, text) is injectable for tests."""
+def check(plans=None, fetcher=None, today=None, state=None, pause=1.0,
+          browser_fetcher=None, use_browser=True):
+    """Run the check. fetcher(url) -> (ok, text) and browser_fetcher(urls) ->
+    {url: (ok, text)} are injectable for tests. With an injected fetcher the
+    browser step runs only when browser_fetcher is given too."""
     plans = plans if plans is not None else us_plans.load_catalog()
     state = state if state is not None else {}
     if fetcher is None:
@@ -105,21 +160,39 @@ def check(plans=None, fetcher=None, today=None, state=None, pause=1.0):
         session = requests.Session()
         fetcher = lambda u: fetch(u, session)  # noqa: E731
         sleep = pause
+        if browser_fetcher is None and use_browser:
+            browser_fetcher = fetch_browser
     else:
         sleep = 0
+    if not use_browser:
+        browser_fetcher = None
     pages, new_state = {}, {}
-    for url in sorted({p.get("source_url") for p in plans if p.get("source_url")}):
+    urls = sorted({p.get("source_url") for p in plans if p.get("source_url")})
+    for url in urls:
         ok, text = fetcher(url)
         found = page_prices(text) if ok else None
         if ok and not found:
             ok, text = False, "no prices in the HTML (JavaScript-only page?)"
-        pages[url] = {"ok": ok, "reason": None if ok else text, "found": found}
+        pages[url] = {"ok": ok, "reason": None if ok else text, "found": found, "via": "http"}
+        if sleep:
+            time.sleep(sleep)
+    retry = [u for u in urls if not pages[u]["ok"]]
+    if browser_fetcher and retry:
+        got = browser_fetcher(retry)
+        for url in retry:
+            ok, text = got.get(url, (False, "browser skipped the page"))
+            found = page_prices(text) if ok else None
+            if ok and found:
+                pages[url] = {"ok": True, "reason": None, "found": found, "via": "browser"}
+            else:
+                why = text if not ok else "no prices in the rendered page"
+                pages[url]["reason"] = f"{pages[url]['reason']}; {why}"
+    for url in urls:
+        ok, found = pages[url]["ok"], pages[url]["found"]
         if ok:
             new_state[url] = sorted(found)
         elif url in state:
             new_state[url] = state[url]  # keep last good set for next week's comparison
-        if sleep:
-            time.sleep(sleep)
     results = []
     for p in plans:
         url = p.get("source_url")
@@ -154,6 +227,10 @@ def format_report(out, carrier_names=None):
     lines = ["\U0001F1FA\U0001F1F8 US Plan Compare - weekly price check",
              f"{len(res)} plans: {len(ok)} price found on the page, {len(mism)} mismatch, "
              f"{len(unch)} could not check, {len(stale)} not verified in {STALE_DAYS} days"]
+    via_browser = sorted(u for u, i in (out.get("pages") or {}).items() if i.get("via") == "browser")
+    if via_browser:
+        lines.append(f"({len(via_browser)} page{'s' if len(via_browser) > 1 else ''} read with a "
+                     f"headless browser after plain HTTP was refused)")
     if mism:
         lines.append("")
         lines.append("⚠️ Catalog price NOT on the carrier page (probably changed):")
@@ -198,8 +275,8 @@ def save_state(state, path=STATE_PATH):
         json.dump({"checked_at": datetime.now(timezone.utc).isoformat(), "pages": state}, f, indent=1)
 
 
-def run(notify=False, config=None):
-    out = check(state=load_state())
+def run(notify=False, config=None, use_browser=True):
+    out = check(state=load_state(), use_browser=use_browser)
     save_state(out["state"])
     message = format_report(out)
     sent = False
@@ -218,6 +295,8 @@ def run(notify=False, config=None):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Weekly US catalog price check")
     ap.add_argument("--notify", action="store_true", help="send the report to Telegram")
+    ap.add_argument("--no-browser", action="store_true",
+                    help="skip the headless-browser retry of pages plain HTTP could not read")
     a = ap.parse_args()
-    r = run(notify=a.notify)
+    r = run(notify=a.notify, use_browser=not a.no_browser)
     print(r["message"])
