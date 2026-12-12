@@ -1050,6 +1050,7 @@
   "source_url": "https://www.verizon.com/plans/unlimited/",
   "source_official": true,
   "notes": "Switch promo: $15/line/mo off when porting a number (4 lines $100).",
+  "page_price": 30,
   "term_months": 1,
   "verified_at": "2026-12-03",
   "intro_price": null,
