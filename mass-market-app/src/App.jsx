@@ -13,6 +13,7 @@ import LandingPage from './pages/LandingPage'
 import OfflineBanner from './components/OfflineBanner'
 import GlobalSearch from './components/GlobalSearch'
 import Spinner from './components/ui/Spinner'
+import { US_HOSTS } from './data/usSiteOrigin'
 
 // Lazy-loaded pages (split into separate chunks)
 // DashboardPage is the heaviest single page (1500+ lines, pulls in PlanCard,
@@ -28,6 +29,7 @@ const ExecutiveSummaryPage  = lazy(() => import('./pages/ExecutiveSummaryPage'))
 const CockpitPage           = lazy(() => import('./pages/CockpitPage'))
 const AgentDeskPage         = lazy(() => import('./pages/AgentDeskPage'))
 const SimulatorPage         = lazy(() => import('./pages/SimulatorPage'))
+const CoveragePage          = lazy(() => import('./pages/CoveragePage'))
 const ArchivePage           = lazy(() => import('./pages/ArchivePage'))
 const SettingsPage          = lazy(() => import('./pages/SettingsPage'))
 const PreferencesPage       = lazy(() => import('./pages/PreferencesPage'))
@@ -38,6 +40,7 @@ const AuditLogPage          = lazy(() => import('./pages/AuditLogPage'))
 const UsagePage             = lazy(() => import('./pages/UsagePage'))
 const UserActivityPage      = lazy(() => import('./pages/UserActivityPage'))
 const MobileSubscribersPage = lazy(() => import('./pages/MobileSubscribersPage'))
+const BillStatsPage = lazy(() => import('./pages/BillStatsPage'))
 const PositioningPage       = lazy(() => import('./pages/PositioningPage'))
 const AIInsightsPage        = lazy(() => import('./pages/AIInsightsPage'))
 const InvitePage            = lazy(() => import('./pages/InvitePage'))
@@ -56,6 +59,7 @@ const HotelsAdminPage       = lazy(() => import('./pages/HotelsAdminPage'))
 const EsimComparePage       = lazy(() => import('./pages/EsimComparePage'))
 // Public B2C domestic-plans comparison page (free, no auth) — sibling of "/".
 const MobileComparePage     = lazy(() => import('./pages/MobileComparePage'))
+const UsPlansPage           = lazy(() => import('./pages/UsPlansPage'))
 const EsimAnalyticsPage     = lazy(() => import('./pages/EsimAnalyticsPage'))
 const ProviderDealsPage     = lazy(() => import('./pages/ProviderDealsPage'))
 const SetupWizardPage       = lazy(() => import('./pages/SetupWizardPage'))
@@ -185,9 +189,10 @@ const IS_ESIM_HOST = ESIM_B2C_LIVE && typeof window !== 'undefined' &&
 // ── Public B2C domestic-plans page launch switch (/mobile-deals) ────────────
 // Same lifecycle as ESIM_B2C_LIVE above: `import.meta.env.DEV` = super-admin
 // preview stage (visible on `npm run dev` + to super-admins in production, 404
-// for everyone else). Flip to `true` at public launch — together with the
-// Stage-2 ship steps (_redirects, sitemap, DNS; see the mobile-deals plan).
-const MOBILE_B2C_LIVE = import.meta.env.DEV
+// for everyone else). PUBLIC since 2026-12-04 (operator's decision): served at
+// /mobile-deals on the Netlify host. The mobile.mocaintel.com subdomain is NOT
+// set up (the mocaintel.com takedown stands), so IS_MOBILE_HOST stays inert.
+const MOBILE_B2C_LIVE = true
 
 function MobileGate() {
   const { loading, isSuperAdmin } = useAuth()
@@ -202,7 +207,32 @@ function MobileGate() {
 const IS_MOBILE_HOST = MOBILE_B2C_LIVE && typeof window !== 'undefined' &&
   (window.location.hostname === 'mobile.mocaintel.com' || window.location.hostname.startsWith('mobile.'))
 
+// ── Public US plan-comparison page (/us-plans) launch switch ─────────────
+// Same lifecycle as MOBILE_B2C_LIVE: preview on `npm run dev` + super-admins in
+// production, 404 for everyone else. It will move to its own domain
+// (data/usSiteOrigin.js): on a host listed in US_HOSTS the whole host serves
+// only this page. Inert while US_HOSTS is empty.
+const US_B2C_LIVE = import.meta.env.DEV
+
+function UsGate() {
+  const { loading, isSuperAdmin } = useAuth()
+  if (US_B2C_LIVE) return <UsPlansPage />
+  if (loading) return <PageFallback />
+  return isSuperAdmin ? <UsPlansPage /> : <NotFoundPage />
+}
+
+const IS_US_HOST = typeof window !== 'undefined' && US_HOSTS.includes(window.location.hostname)
+
 export default function App() {
+  if (IS_US_HOST) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="*" element={US_B2C_LIVE ? <UsPlansPage /> : <NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    )
+  }
   if (IS_ESIM_HOST) {
     return (
       <Suspense fallback={<PageFallback />}>
@@ -243,6 +273,8 @@ export default function App() {
               MobileGate keeps it unpublished (404) until launch, but lets a
               super-admin preview the live consumer experience. */}
           <Route path="/mobile-deals" element={<MobileGate />} />
+          {/* Public US plan comparison (English) — UsGate keeps it unpublished. */}
+          <Route path="/us-plans" element={<UsGate />} />
           {/* Short branded bio link. Netlify /_redirects 302s /tt for fresh
               visitors; this client route covers repeat visitors whose PWA
               service worker serves index.html (navigateFallback) before the
@@ -277,6 +309,7 @@ export default function App() {
             <Route path="cockpit" element={<CockpitPage />} />
             <Route path="agent-desk" element={<AgentDeskPage />} />
             <Route path="simulator" element={<SimulatorPage />} />
+            <Route path="coverage" element={<CoveragePage />} />
             <Route path="archive" element={<ArchivePage />} />
             <Route path="settings" element={<ProtectedRoute adminOnly><SettingsPage /></ProtectedRoute>} />
             <Route path="preferences" element={<PreferencesPage />} />
@@ -290,6 +323,7 @@ export default function App() {
             <Route path="admin/hotels" element={<ProtectedRoute superAdminOnly><HotelsAdminPage /></ProtectedRoute>} />
             <Route path="admin/esim" element={<ProtectedRoute superAdminOnly><EsimAnalyticsPage /></ProtectedRoute>} />
             <Route path="admin/mobile-subscribers" element={<ProtectedRoute superAdminOnly><MobileSubscribersPage /></ProtectedRoute>} />
+            <Route path="admin/bill-stats" element={<ProtectedRoute superAdminOnly><BillStatsPage /></ProtectedRoute>} />
             <Route path="admin/deals" element={<ProtectedRoute superAdminOnly><ProviderDealsPage /></ProtectedRoute>} />
             <Route path="notifications" element={<Navigate to="/alerts?tab=watchlist" replace />} />
             <Route path="ai-insights" element={<AIInsightsPage />} />

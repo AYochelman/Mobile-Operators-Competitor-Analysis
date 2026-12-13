@@ -1,0 +1,4 @@
+# Standalone US site. Legal pages first, then every other path serves the app.
+/privacy  /privacy.html  200
+/terms    /terms.html    200
+/*        /index.html    200

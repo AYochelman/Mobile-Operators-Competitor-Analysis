@@ -143,6 +143,7 @@ PERSONAL_RETENTION = {
     # table: (timestamp column, config knob, default days, extra WHERE)
     "esim_events":      ("created_at", "analytics_retention_days", 395, ""),
     "mobile_events":    ("created_at", "analytics_retention_days", 395, ""),
+    "us_events":        ("created_at", "analytics_retention_days", 395, ""),  # usplancompare.com privacy policy: 13 months
     "guest_events":     ("created_at", "analytics_retention_days", 395, ""),
     "affiliate_clicks": ("clicked_at", "analytics_retention_days", 395, ""),
     "user_activity":    ("created_at", "activity_retention_days", 180, ""),
@@ -171,6 +172,14 @@ def prune_personal_data(config=None, db_path=None, dry_run=False):
             out[table] = int(n)
             if n and not dry_run:
                 conn.execute(f"DELETE FROM {table} WHERE {col} < ?{extra}", (cutoff,))
+        # Addresses typed into the /mobile-deals coverage check live in their own
+        # file (data/coverage.db); 90 days per the privacy policy. Production only.
+        if db_path is None:
+            try:
+                import coverage
+                out["geocode_cache"] = coverage.purge_geocode_cache(dry_run=dry_run)
+            except Exception as e:  # never let it break the rest of the job
+                out["geocode_cache_error"] = str(e)[:200]
         if not dry_run:
             _log(conn, "prune_personal", out)
         conn.commit()

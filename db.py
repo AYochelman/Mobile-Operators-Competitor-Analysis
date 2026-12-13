@@ -494,6 +494,73 @@ def init_db(db_path=None):
             );
             CREATE INDEX IF NOT EXISTS idx_mobile_events_at
                 ON mobile_events(created_at);
+            -- Anonymous statistics of the bills read on /mobile-deals (bill_stats.py).
+            -- Built from the normalized bill, which has no personal fields. No time of
+            -- day (only `day`), no IP / sid / user agent, nothing linking to
+            -- mobile_events. edit_key lets the same visit's correction replace its row
+            -- until edit_until (rounded to the hour); both are then erased.
+            CREATE TABLE IF NOT EXISTS bill_stats (
+                id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+                day                 TEXT NOT NULL,      -- YYYY-MM-DD
+                source              TEXT NOT NULL,      -- scan | manual
+                corrected           INTEGER NOT NULL DEFAULT 0,  -- scan the visitor edited
+                carrier             TEXT,               -- issuer; NULL = other / unknown
+                carrier_other       INTEGER NOT NULL DEFAULT 0,
+                billing_period      TEXT,               -- YYYY-MM as printed
+                lines               INTEGER,
+                priced_lines        INTEGER,
+                total_amount        REAL,               -- bill total as read
+                plans_monthly       REAL,               -- sum of the lines' plan prices
+                addons_monthly      REAL,
+                devices_monthly     REAL,
+                roaming_amount      REAL,
+                current_annual      REAL,               -- household, next 12 months as is
+                best_annual         REAL,               -- with the recommendation
+                saving_annual       REAL,
+                verdict             TEXT,               -- switch | change_plan | stay
+                best_single_carrier TEXT,
+                best_single_saving  REAL,
+                confidence          TEXT,               -- the reading's, scans only
+                lang                TEXT,
+                is_test             INTEGER NOT NULL DEFAULT 0,  -- loopback / LAN caller
+                edit_key            TEXT,
+                edit_until          TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_bill_stats_day ON bill_stats(day);
+            CREATE INDEX IF NOT EXISTS idx_bill_stats_key ON bill_stats(edit_key);
+            CREATE TABLE IF NOT EXISTS bill_stat_lines (
+                id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+                bill_id                  INTEGER NOT NULL,
+                idx                      INTEGER,
+                line_type                TEXT,     -- phone | data_only | kosher
+                plan_name                TEXT,
+                monthly_price            REAL,
+                list_price               REAL,
+                discount_end             TEXT,     -- YYYY-MM
+                discount_months_left     INTEGER,  -- at the time of the reading
+                data_allowance_gb        REAL,
+                data_unlimited           INTEGER,
+                data_used_gb             REAL,
+                minutes_used             REAL,
+                is_5g                    INTEGER,
+                addons_count             INTEGER,
+                addons_monthly           REAL,
+                addon_names              TEXT,     -- service names joined with ' | '
+                device_installment       REAL,
+                device_installments_left INTEGER,
+                roaming_charges          REAL,
+                need_gb                  REAL,
+                need_basis               TEXT,
+                verdict                  TEXT,     -- switch | change_plan | stay | no_match | missing_price
+                rec_carrier              TEXT,
+                rec_plan                 TEXT,
+                rec_reason               TEXT,
+                rec_annual               REAL,
+                current_annual           REAL,
+                saving_annual            REAL,
+                alternatives             INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_bill_stat_lines_bill ON bill_stat_lines(bill_id);
             -- /mobile-deals email/WhatsApp reminders (public opt-in, no auth).
             -- One row per (submission, kind); rows from one submission share a
             -- token so the unsubscribe link removes the whole signup at once.
@@ -1125,6 +1192,145 @@ def log_mobile_event(event_type, sid=None, tab=None, carrier=None, src=None,
             conn.close()
     except Exception:
         pass
+
+
+def count_mobile_events(event_type, since_iso, campaign=None, db_path=None):
+    """How many /mobile-deals events of one type since an ISO timestamp (UTC).
+    Used as the global daily cap on paid bill scans; 0 on any error."""
+    try:
+        conn = _connect(db_path)
+        try:
+            sql = "SELECT COUNT(*) FROM mobile_events WHERE event_type = ? AND created_at >= ?"
+            args = [event_type, since_iso]
+            if campaign is not None:
+                sql += " AND campaign = ?"
+                args.append(campaign)
+            return int(conn.execute(sql, args).fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def _insert_bill_stat_lines(conn, bill_id, lines):
+    from bill_stats import LINE_COLUMNS
+    cols = ("bill_id",) + LINE_COLUMNS
+    sql = f"INSERT INTO bill_stat_lines ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})"
+    conn.executemany(sql, [(bill_id,) + tuple(ln.get(c) for c in LINE_COLUMNS) for ln in lines])
+
+
+def save_bill_stat(bill, lines, edit_hours=None, db_path=None):
+    """Store one anonymous bill (bill_stats.bill_row + line_rows). Returns the
+    random edit key for a same-visit correction, or None on any error (the
+    stats must never break the visitor's answer). Also erases expired keys."""
+    import secrets
+    from bill_stats import BILL_COLUMNS, EDIT_HOURS
+    now = datetime.now(timezone.utc)
+    until = (now + timedelta(hours=edit_hours or EDIT_HOURS)).replace(minute=0, second=0, microsecond=0)
+    key = secrets.token_urlsafe(18)
+    try:
+        conn = _connect(db_path)
+        try:
+            conn.execute("UPDATE bill_stats SET edit_key = NULL, edit_until = NULL "
+                         "WHERE edit_until IS NOT NULL AND edit_until < ?", (now.isoformat(),))
+            cols = BILL_COLUMNS + ("edit_key", "edit_until")
+            cur = conn.execute(
+                f"INSERT INTO bill_stats ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+                tuple(bill.get(c) for c in BILL_COLUMNS) + (key, until.isoformat()))
+            _insert_bill_stat_lines(conn, cur.lastrowid, lines)
+            conn.commit()
+            return key
+        finally:
+            conn.close()
+    except Exception:
+        return None
+
+
+def update_bill_stat(edit_key, bill, lines, db_path=None):
+    """Replace the row a live edit key points at (the visitor corrected the
+    reading or recomputed a typed bill). Keeps the row's day / source / lang /
+    is_test; a scan becomes corrected=1. True when a row was replaced."""
+    from bill_stats import BILL_COLUMNS
+    if not isinstance(edit_key, str) or not 10 <= len(edit_key) <= 64:
+        return False
+    # kept from the stored row: what a browser copy does not carry or must not change
+    keep = {"day", "source", "lang", "is_test", "corrected", "confidence",
+            "billing_period", "total_amount", "carrier_other"}
+    try:
+        conn = _connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT id, source FROM bill_stats WHERE edit_key = ? AND edit_until >= ?",
+                (edit_key, datetime.now(timezone.utc).isoformat())).fetchone()
+            if not row:
+                return False
+            bill_id, source = row
+            cols = [c for c in BILL_COLUMNS if c not in keep]
+            sets = ", ".join(f"{c} = ?" for c in cols)
+            conn.execute(
+                f"UPDATE bill_stats SET {sets}, corrected = ?, "
+                "billing_period = COALESCE(?, billing_period), "
+                "total_amount = COALESCE(?, total_amount), "
+                "carrier_other = CASE WHEN ? IS NULL THEN carrier_other ELSE 0 END "
+                "WHERE id = ?",
+                tuple(bill.get(c) for c in cols)
+                + (1 if source == "scan" else 0, bill.get("billing_period"),
+                   bill.get("total_amount"), bill.get("carrier"), bill_id))
+            conn.execute("DELETE FROM bill_stat_lines WHERE bill_id = ?", (bill_id,))
+            _insert_bill_stat_lines(conn, bill_id, lines)
+            conn.commit()
+            return True
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
+def count_bill_stats(day, source=None, db_path=None):
+    """Rows stored on one day (optionally of one source); 0 on any error."""
+    try:
+        conn = _connect(db_path)
+        try:
+            sql, args = "SELECT COUNT(*) FROM bill_stats WHERE day = ?", [day]
+            if source:
+                sql += " AND source = ?"
+                args.append(source)
+            return int(conn.execute(sql, args).fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        return 0
+
+
+def get_bill_stat_rows(days=None, source=None, include_test=False, db_path=None):
+    """-> (bills, lines) as lists of dicts, for bill_stats.summarize and the
+    CSV export. Never returns the edit key. days=None = everything."""
+    from bill_stats import BILL_COLUMNS, LINE_COLUMNS
+    where, args = [], []
+    if days:
+        where.append("b.day >= ?")
+        args.append((datetime.now().date() - timedelta(days=int(days) - 1)).isoformat())
+    if source in ("scan", "manual"):
+        where.append("b.source = ?")
+        args.append(source)
+    if not include_test:
+        where.append("b.is_test = 0")
+    clause = (" WHERE " + " AND ".join(where)) if where else ""
+    conn = _connect(db_path)
+    try:
+        conn.row_factory = sqlite3.Row
+        bills = [dict(r) for r in conn.execute(
+            f"SELECT b.id, {', '.join('b.' + c for c in BILL_COLUMNS)} FROM bill_stats b{clause} "
+            f"ORDER BY b.id", args)]
+        if not bills:
+            return [], []
+        lines = [dict(r) for r in conn.execute(
+            f"SELECT l.bill_id, {', '.join('l.' + c for c in LINE_COLUMNS)} FROM bill_stat_lines l "
+            f"JOIN bill_stats b ON b.id = l.bill_id{clause} "
+            f"ORDER BY l.bill_id, l.idx", args)]
+        return bills, lines
+    finally:
+        conn.close()
 
 
 def get_esim_analytics(days=30, db_path=None):
@@ -4134,10 +4340,27 @@ ALWAYS_SHOW_RESELLER_IDS = {
 }
 
 
+# What a reseller / campaign row can add over the carrier's own rate card at the
+# SAME price: a price locked for more than a year, or a roaming package included.
+_RL_LONG_LOCK = re.compile(
+    r"(?:קבוע|נעול)\s*ל-?\s*(?:([2-9])\s*שנים|שנתיים|(\d{2})\s*חודשים)")
+_RL_ROAMING_INCLUDED = re.compile(r"חו[\"״׳']ל\s*(?:כלול|כלולה)")
+
+
+def _reseller_has_edge(plan):
+    text = _reseller_extras_text(plan)
+    m = _RL_LONG_LOCK.search(text)
+    if m and (m.group(1) or not m.group(2) or int(m.group(2)) > 12):
+        return True
+    return bool(_RL_ROAMING_INCLUDED.search(text))
+
+
 def filter_undominated_reseller_plans(reseller_plans, db_path=None):
     """Remove reseller plans that are dominated by the official carrier's own plans.
 
     Dominance: a carrier plan dominates a reseller plan if it offers >=data_gb at <=price.
+    At an EQUAL price a row with an edge (_reseller_has_edge: a price locked for more
+    than a year, bundled roaming) is kept - only a strictly cheaper plan hides it.
     Reseller plans with no comparable carrier offering (e.g. smaller GB tier the carrier
     doesn't publish) are always kept. data_gb=None is treated as unlimited (∞).
 
@@ -4169,6 +4392,9 @@ def filter_undominated_reseller_plans(reseller_plans, db_path=None):
 
     kept = []
     for rp in reseller_plans:
+        # A tie on price is no loss when the offer adds what the rate card
+        # lacks (a price locked beyond a year, bundled roaming) - 2026-12-12.
+        edge = _reseller_has_edge(rp)
         if rp.get("reseller_id") in ALWAYS_SHOW_RESELLER_IDS:
             kept.append(rp)
             continue
@@ -4183,12 +4409,163 @@ def filter_undominated_reseller_plans(reseller_plans, db_path=None):
             c_price = cp.get("price")
             if c_price is None:
                 continue
-            if _gb(cp.get("data_gb")) >= r_gb and c_price <= r_price:
+            if _gb(cp.get("data_gb")) >= r_gb and (
+                    c_price < r_price or (c_price == r_price and not edge)):
                 dominated = True
                 break
         if not dominated:
             kept.append(rp)
     return kept
+
+
+# --- Identical offers from several sources (2026-12-01) ---------------------
+# One carrier offer is often advertised by several sources at once: the
+# carrier's landing page, its own Facebook pages and comparison sites
+# (Pelephone 400GB at 20 ₪ a line for 5+ lines came from 4 sources). The tab
+# showed one card per source. merge_duplicate_reseller_offers folds them into
+# one card per offer; the other sources ride along in `also_listed`.
+
+# Required lines, from the plan NAME first, then a clause in the extras -
+# the Python twin of resellerIsMultiLine (useDashboardPlans.js), but returning
+# the count: 1, N, 'multi' (a bundle with no number) or None (not stated).
+_RL_SINGLE = re.compile(  # קו בודד | מנוי בודד | 1-4 מנויים
+    r"קו בודד|מנוי בודד"
+    r"|\b1\s*-\s*\d+\s*(?:מנויים|קווים)")
+_RL_BUNDLE_WORD = re.compile(  # זוג | טריפל | משפחת | רב-קו | family
+    r"זוג|טריפל|משפחת|רב-?קו|family",
+    re.IGNORECASE)
+_RL_NAMED = re.compile(  # 5 מנויים / 3+ קווים / 2 קווי
+    r"(\d+)\+?\s*(?:מנויים|קווים|קווי)")
+_RL_TWO = re.compile(  # שני קווים | שתי מנויים
+    r"שני קווים|שתי מנויים")
+_RL_EXTRA = re.compile(  # בצירוף|בהצטרפות N מנויים|קווים  /  N מנויים|קווים ומעלה
+    r"(?:בצירוף|בהצטרפות)\s*(\d+)\+?\s*"
+    r"(?:מנויים|קווים)"
+    r"|(\d+)\+?\s*(?:מנויים|קווים)\s*ומעלה")
+_RL_GEN5 = re.compile(r"\b5G\b|דור[ -]?5")   # דור 5
+_RL_GEN4 = re.compile(r"\b4G\b|דור[ -]?4")   # דור 4
+# Extras that describe ONE source (which FB page ran the ad, its lead form):
+# kept on that source's own card, never copied onto a merged card.
+_RL_SOURCE_EXTRA = re.compile(  # מודעת פייסבוק של העמוד | טופס לידים
+    r"מודעת פייסבוק של העמוד"
+    r"|טופס לידים")
+# The bundle line every multi-line source writes first ("25 ₪ למנוי בהצטרפות 4
+# מנויים ומעלה (סה"כ 100 ₪)" / "25 ₪ לקו בהצטרפות 4 קווים ..."): same offer =
+# same line in other words, so a merged card keeps only the primary's.
+_RL_BUNDLE_EXTRA = re.compile(
+    r"\d+(?:\.\d+)?\s*₪\s*(?:למנוי|לקו)\s*"
+    r"בהצטרפות")
+
+
+def _reseller_extras_text(plan):
+    return " | ".join(str(e) for e in (plan.get("extras") or []))
+
+
+def _reseller_min_lines(plan):
+    name = plan.get("plan_name") or ""
+    if _RL_SINGLE.search(name):
+        return 1
+    m = _RL_NAMED.search(name)
+    if m:
+        return int(m.group(1))
+    if _RL_TWO.search(name):
+        return 2
+    m = _RL_EXTRA.search(_reseller_extras_text(plan))
+    if m:
+        # The extras' "בהצטרפות 3 קווים" beats a bare bundle word in the name
+        # ("טריפל 3 ב-80" is the same offer as "600GB - 3 מנויים ומעלה").
+        return int(m.group(1) or m.group(2))
+    if _RL_BUNDLE_WORD.search(name):
+        return "multi"
+    return None
+
+
+def _reseller_gen(plan):
+    text = (plan.get("plan_name") or "") + " | " + _reseller_extras_text(plan)
+    if _RL_GEN5.search(text):
+        return 5
+    if _RL_GEN4.search(text):
+        return 4
+    return None
+
+
+def _merge_reseller_group(members):
+    """One card for several sources of the same offer.
+
+    The primary is the freshest row (an ended campaign's row ages), then the
+    most complete one (minutes / SMS known). Facts the other sources add are
+    kept: missing minutes / SMS and extras the primary lacks (e.g. "לאחר שנה:
+    69.9 ₪"), minus the per-source lines."""
+    if len(members) == 1:
+        return members[0]
+
+    def rank(m):
+        info = sum(m.get(k) is not None for k in ("minutes", "sms"))
+        return (str(m.get("seen_at") or m.get("scraped_at") or ""), info)
+
+    primary = max(members, key=rank)   # max() keeps the first of equal ranks
+    others = sorted((m for m in members if m is not primary), key=rank, reverse=True)
+    merged = dict(primary)
+    extras = list(primary.get("extras") or [])
+    seen = {str(e) for e in extras}
+    has_bundle = any(_RL_BUNDLE_EXTRA.search(s) for s in seen)
+    for m in others:
+        for e in m.get("extras") or []:
+            s = str(e)
+            if s in seen or _RL_SOURCE_EXTRA.search(s):
+                continue
+            if _RL_BUNDLE_EXTRA.search(s):
+                if has_bundle:
+                    continue
+                has_bundle = True
+            seen.add(s)
+            extras.append(e)
+        for k in ("minutes", "sms"):
+            if merged.get(k) is None and m.get(k) is not None:
+                merged[k] = m[k]
+    merged["extras"] = extras
+    merged["also_listed"] = [
+        {"reseller_id": m.get("reseller_id"), "plan_name": m.get("plan_name"),
+         "source_url": m.get("source_url"), "seen_at": m.get("seen_at")}
+        for m in others
+    ]
+    return merged
+
+
+def merge_duplicate_reseller_offers(plans):
+    """Fold rows that are the same offer into one row per offer.
+
+    Same offer = same underlying carrier, same data_gb, same per-line price and
+    the same required lines (`_reseller_min_lines`; "not stated" only matches
+    "not stated"). Rows naming different network generations (4G vs 5G) stay
+    apart. Rows with no price or no data_gb (unknown volume) are never merged.
+    Order follows the input (the first row of each offer holds its place).
+    """
+    if not plans:
+        return []
+    groups = {}
+    for idx, p in enumerate(plans):
+        price, gb = p.get("price"), p.get("data_gb")
+        if price is None or gb is None:
+            key = ("__solo__", idx)
+        else:
+            key = (p.get("carrier"), round(float(gb), 3), round(float(price), 2),
+                   _reseller_min_lines(p))
+        groups.setdefault(key, []).append(p)
+    out = []
+    for members in groups.values():
+        if len(members) == 1:
+            out.append(members[0])
+            continue
+        gens = {g for g in (_reseller_gen(m) for m in members) if g is not None}
+        if len(gens) <= 1:
+            out.append(_merge_reseller_group(members))
+            continue
+        by_gen = {}
+        for m in members:
+            by_gen.setdefault(_reseller_gen(m), []).append(m)
+        out.extend(_merge_reseller_group(g) for g in by_gen.values())
+    return out
 
 
 def get_reseller_plans(reseller_id=None, carrier=None, db_path=None):

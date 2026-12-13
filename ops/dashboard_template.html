@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>צוות הסוכנים של MOCA</title>
+<style>
+  :root { --bg:#f7f3ee; --card:#fffdfa; --ink:#2b211b; --muted:#7a6a5f; --line:#e7ddd2; --accent:#7b4a2c;
+          --ok:#2f7a4f; --ok-bg:#e5f3ea; --late:#9a5b06; --late-bg:#fbefd9; --never:#6b6b6b; --never-bg:#eeeceb; --bad:#a3302d; --bad-bg:#fbe7e6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1b1714; --card:#241f1b; --ink:#f1e9e1; --muted:#b3a497; --line:#3a322c; --accent:#e0a77f;
+            --ok:#7fd3a0; --ok-bg:#1f3529; --late:#f3c26b; --late-bg:#3a2d14; --never:#b9b9b9; --never-bg:#2e2b29; --bad:#f19a96; --bad-bg:#3d2120; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Assistant","Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.6; }
+  .wrap { max-width:1150px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:8px; margin-bottom:22px; }
+  h1 { margin:0; font-size:26px; font-weight:700; }
+  h2 { font-size:18px; font-weight:700; margin:30px 0 12px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .kpi b { display:block; font-size:28px; line-height:1.2; }
+  .alert { background:var(--card); border:1px solid var(--line); border-inline-start:4px solid var(--accent); border-radius:0 14px 14px 0; padding:14px 18px; }
+  .alert ul { margin:6px 0 0; padding-inline-start:20px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+  .agent { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; display:flex; flex-direction:column; gap:6px; }
+  .agent .top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .agent .name { font-weight:700; font-size:16px; }
+  .pill { font-size:12px; padding:2px 10px; border-radius:999px; white-space:nowrap; }
+  .ok { color:var(--ok); background:var(--ok-bg); } .late { color:var(--late); background:var(--late-bg); }
+  .never { color:var(--never); background:var(--never-bg); } .bad { color:var(--bad); background:var(--bad-bg); }
+  details summary { cursor:pointer; color:var(--accent); font-size:13px; }
+  pre { white-space:pre-wrap; font-family:inherit; font-size:13px; background:var(--bg); border-radius:10px; padding:10px; margin:6px 0 0; max-height:260px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  th, td { text-align:right; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:13px; color:var(--muted); font-weight:600; }
+  tr:last-child td { border-bottom:none; }
+  code, .ltr { direction:ltr; unicode-bidi:isolate; font-family:Consolas,monospace; font-size:12.5px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .two { grid-template-columns:1fr; } }
+  .empty { color:var(--muted); font-style:italic; padding:12px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>צוות הסוכנים של MOCA</h1><div class="muted" id="gen"></div></div>
+    <div class="muted">עדכון: <code>python scripts/ops_dashboard.py --open</code></div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <h2>דורש אותך</h2>
+  <div class="alert" id="needs"></div>
+
+  <h2>הסוכנים</h2>
+  <div class="grid" id="agents"></div>
+
+  <h2>טיוטות תוכן</h2>
+  <div id="drafts"></div>
+
+  <h2>לוח משימות</h2>
+  <div id="board"></div>
+
+  <div class="two">
+    <div><h2>לוח זמנים אוטומטי</h2><div id="schedules"></div></div>
+    <div><h2>דוחות אחרונים</h2><div id="reports"></div></div>
+  </div>
+
+  <h2>לקחים מוכחים</h2>
+  <div id="lessons"></div>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+const HE = {
+  "provider-mail": ["מיילים מספקים", "יומי"],
+  "ops-guardian": ["שומר תפעול", "יומי"],
+  "trend-scout": ["סייר טרנדים", "שבועי (א')"],
+  "content-analyst": ["אנליסט תוצאות", "שבועי (א')"],
+  "seo-growth": ["SEO וצמיחה", "שבועי (א')"],
+  "content-creator": ["יוצר תוכן", "שבועי (א')"],
+  "content-reviewer": ["עורך ובודק", "שבועי (א')"],
+  "b2b-sales": ["מכירות B2B", "שבועי (ב')"],
+  "finance-controller": ["פיננסים", "חודשי (1 לחודש)"],
+  "provider-onboarding": ["קליטת ספקים", "לפי צורך"]
+};
+const STATUS = { ok:["תקין","ok"], late:["באיחור","late"], never:["טרם רץ","never"] };
+const VERDICT = { PASS:["עבר","ok"], FIX:["לתיקון","late"], REJECT:["נפסל","bad"] };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = iso => iso ? new Date(iso).toLocaleString("he-IL", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}) : "-";
+const pill = ([t, c]) => `<span class="pill ${c}">${esc(t)}</span>`;
+const $ = id => document.getElementById(id);
+
+$("gen").textContent = "נבנה ב-" + when(DATA.generated_at);
+
+const a = DATA.agents;
+const ran = a.filter(x => x.status !== "never").length;
+const late = a.filter(x => x.status === "late").length;
+const waiting = DATA.drafts.filter(d => d.verdict === "PASS" || d.status === "needs-alon").length;
+const open = DATA.board.filter(b => b.status !== "done").length;
+$("kpis").innerHTML = [
+  [a.length, "סוכנים בצוות"], [ran, "רצו לפחות פעם אחת"], [late, "באיחור"],
+  [waiting, "טיוטות ממתינות לאישור"], [open, "משימות פתוחות"]
+].map(([n, l]) => `<div class="kpi"><b>${n}</b><span class="muted">${l}</span></div>`).join("");
+
+const na = DATA.needs_alon;
+$("needs").innerHTML = na.items.length
+  ? `<div class="muted">מתוך <code>${esc(na.source)}</code></div><ul>${na.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul>`
+  : `<div class="empty">אין כרגע פריטים שמחכים לך. הדוח היומי הראשון ימלא את החלק הזה.</div>`;
+
+$("agents").innerHTML = a.map(x => {
+  const [he, cadence] = HE[x.name] || [x.name, ""];
+  return `<div class="agent">
+    <div class="top"><span class="name">${esc(he)}</span>${pill(STATUS[x.status])}</div>
+    <div class="muted"><code>${esc(x.name)}</code> · ${esc(cadence)} · מודל: <code>${esc(x.model)}</code></div>
+    <div class="muted">ריצה אחרונה: ${when(x.last_run)} · תוצרים: ${x.outputs}</div>
+    ${x.last_file ? `<details><summary>התוצר האחרון: <span class="ltr">${esc(x.last_file)}</span></summary><pre>${esc(x.excerpt)}</pre></details>` : ""}
+  </div>`;
+}).join("");
+
+const table = (cols, rows) => rows.length
+  ? `<table><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${
+      rows.map(r => `<tr>${cols.map(c => `<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+  : `<div class="empty">אין עדיין.</div>`;
+
+$("drafts").innerHTML = table([
+  ["קובץ", d => `<span class="ltr">${esc(d.file)}</span>`], ["פלטפורמה", d => esc(d.platform)],
+  ["פורמט", d => esc(d.format)], ["הוק", d => esc(d.hook)], ["סטטוס", d => esc(d.status)],
+  ["ביקורת", d => d.verdict ? pill(VERDICT[d.verdict]) : "-"]
+], DATA.drafts);
+
+const BS = { open:["פתוחה","never"], "in-progress":["בעבודה","late"], "waiting-alon":["מחכה לך","bad"], done:["הושלמה","ok"] };
+$("board").innerHTML = table([
+  ["#", b => esc(b.id)], ["משימה", b => esc(b.task)],
+  ["אחראי", b => esc((HE[b.owner] || [b.owner])[0])], ["סטטוס", b => BS[b.status] ? pill(BS[b.status]) : esc(b.status)],
+  ["יעד", b => esc(b.due)], ["הערות", b => esc(b.notes)]
+], DATA.board);
+
+const SCHED = {
+  "moca-team-daily": ["דוח יומי", "כל יום 08:45", "מיילים מספקים + שומר תפעול"],
+  "moca-team-weekly-content": ["סבב תוכן ו-SEO", "יום א' 10:00", "אנליסט, סייר, SEO, יוצר ועורך"],
+  "moca-team-weekly-sales": ["סבב מכירות B2B", "יום ב' 10:00", "צנרת, מחקר חברות, טיוטות פנייה"],
+  "moca-team-monthly-finance": ["דוח פיננסי", "1 לחודש 10:00", "רווח והפסד והמלצות"]
+};
+$("schedules").innerHTML = table([
+  ["משימה", s => esc((SCHED[s.id] || [s.title])[0])], ["מתי", s => esc((SCHED[s.id] || [])[1] || "")],
+  ["מה רץ", s => `<span class="muted">${esc((SCHED[s.id] || [, , s.description])[2])}</span>`]
+], DATA.schedules);
+
+$("reports").innerHTML = table([
+  ["דוח", r => `<span class="ltr">${esc(r.file)}</span>`], ["מתי", r => when(r.when)]
+], DATA.reports);
+
+$("lessons").innerHTML = DATA.lessons.length
+  ? `<table><tbody>${DATA.lessons.map(l => `<tr><td>${esc(l)}</td></tr>`).join("")}</tbody></table>`
+  : `<div class="empty">אין עדיין.</div>`;
+</script>
+</body>
+</html>

@@ -7,6 +7,7 @@ import { DEST_BG_BY_HE } from '../data/destBg'
 import { PROVIDER_LOGOS } from '../data/providerLogos'
 import { SITE_ORIGIN } from '../data/siteOrigin'
 import BoltMark from '../components/BoltMark'
+import { useAuth } from '../hooks/useAuth'
 import CookieBanner from '../components/CookieBanner'
 import { miniMarkup } from '../lib/miniMarkup'
 
@@ -126,6 +127,7 @@ const T = {
     installBtn: 'הוספה למסך הבית',
     installIos: 'בספארי: כפתור השיתוף ואז "הוספה למסך הבית". האפליקציה המותקנת יכולה גם לקבל התראות.',
     privacyL: 'מדיניות פרטיות', termsL: 'תנאי שימוש',
+    mobileL: 'השוואת חבילות סלולר בישראל',
     cookiesL: 'מדיניות עוגיות', accessL: 'הצהרת נגישות',
     toLangAria: 'Switch to English', closeL: 'סגירה', skipL: 'דילוג לתוכן',
     external: 'אתר חיצוני, נפתח בחלון חדש', resultsAria: 'תוצאות חיפוש יעד', found: 'נמצאו',
@@ -184,6 +186,7 @@ const T = {
     installBtn: 'Add to home screen',
     installIos: 'In Safari: tap Share, then "Add to Home Screen". The installed app can also receive alerts.',
     privacyL: 'Privacy policy', termsL: 'Terms of use',
+    mobileL: 'Compare Israeli mobile plans',
     cookiesL: 'Cookie policy', accessL: 'Accessibility statement',
     toLangAria: 'עבור לעברית', closeL: 'Close', skipL: 'Skip to content',
     external: 'external site, opens in a new tab', resultsAria: 'Destination search results', found: 'Found',
@@ -211,6 +214,9 @@ const CSS = `
 #esim-app .bolt{width:40px;height:40px;border-radius:12px;background:#fff;color:var(--c1);display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #esim-app .brand-name{font-weight:800;font-size:17px;line-height:1;letter-spacing:.3px}
 #esim-app .brand-tag{font-size:11px;letter-spacing:2px;opacity:.92;font-weight:600;margin-top:3px}
+#esim-app .hero-actions{display:flex;align-items:center;gap:8px}
+#esim-app .back-dash{display:inline-flex;align-items:center;gap:6px;border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:6px 14px;font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
+#esim-app .back-dash:hover{background:rgba(255,255,255,.22)}
 #esim-app .lang{border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 #esim-app .hero h1{font-size:25px;font-weight:800;line-height:1.2;margin-bottom:9px}
 #esim-app .hero p{font-size:14.5px;line-height:1.5;opacity:.9;max-width:40ch}
@@ -561,6 +567,9 @@ function InstallCard({ t, canPrompt, onPrompt, onDismiss }) {
 
 export default function EsimComparePage() {
   const [params, setParams] = useSearchParams()
+  // A signed-in MOCA user (opened from the profile menu) gets a way back to
+  // the dashboard; the public never sees it.
+  const { user } = useAuth()
   // Language + destination are derived from the URL (?lang / ?dest) or stored
   // pref at first render, so per-destination deep links are shareable.
   const [lang, setLang] = useState(() => {
@@ -991,7 +1000,14 @@ export default function EsimComparePage() {
                 <div className="brand-tag">{t.brandTag}</div>
               </div>
             </div>
-            <button type="button" className="lang" onClick={switchLang} aria-label={t.toLangAria}>{t.other}</button>
+            <div className="hero-actions">
+              {user && (
+                <a className="back-dash" href="/home">
+                  <span aria-hidden="true">{t.dir === 'rtl' ? '→' : '←'}</span> {t.dir === 'rtl' ? 'חזרה לדשבורד' : 'Back to dashboard'}
+                </a>
+              )}
+              <button type="button" className="lang" onClick={switchLang} aria-label={t.toLangAria}>{t.other}</button>
+            </div>
           </div>
           <h1>{dest ? fillCountry(t.heroTitleDest) : t.heroTitle}</h1>
           <p>{t.heroSub}</p>
@@ -1189,6 +1205,10 @@ export default function EsimComparePage() {
             <a href="/esim/destinations/">מדריכי eSIM לפי יעד</a>
             {' · '}
             <a href="/esim/greece/">יוון</a> · <a href="/esim/japan/">יפן</a> · <a href="/esim/thailand/">תאילנד</a> · <a href="/esim/united-states/">ארה"ב</a> · <a href="/esim/italy/">איטליה</a>
+          </div>
+          {/* Reciprocal link to the domestic twin page (public since 2026-12-04) */}
+          <div style={{ margin: '10px 0', fontSize: 13 }}>
+            <a href={`/mobile-deals${lang === 'en' ? '?lang=en' : ''}`}>{t.mobileL}</a>
           </div>
           <div className="disclaim">{t.disclaim}</div>
           {/* Store-compliance links (Google Play requires a public privacy-policy

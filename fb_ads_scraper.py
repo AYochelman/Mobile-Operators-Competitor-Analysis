@@ -22,6 +22,7 @@ Advertisers tracked (ADVERTISERS below):
   fb_neptucom            "נפטוקום - Neptucom"                      (Neptucom's own page; roaming bundled in the plan)
   fb_deallink            "דיללינק השוואת מחירים"                   (comparison site; carrier read per ad)
   fb_must_not_miss       "מבצעים שאסור לפספס"                      (Partner lead-gen page, no GB in the copy; added 2026-11-29)
+  fb_pelephone_packages  "פלאפון - חבילות סלולר"                   (Pelephone, copy only in the image -> seeded; added 2026-12-12)
 
 Offer extraction is regex over the ad text, tolerant of the copy variants these
 pages rotate through:
@@ -175,6 +176,19 @@ ADVERTISERS = [
         "page_name": "מבצעים שאסור לפספס",
         "query": "מבצעים שאסור לפספס",
     },
+    # --- added 2026-12-12 ---
+    {
+        # Pelephone's "discount plans" page (3 lines 99 ₪ 5G 1000GB, 4 lines
+        # 100 ₪ 4G 400GB). Its Ad Library cards show only "להצטרפות >>" - the
+        # offer is in the image and the feed text - so the rows are SEEDED in
+        # seed_resellers.py and this entry only replaces them once the copy
+        # becomes readable. Not in AUTO_SCRAPED_RESELLER_IDS for that reason
+        # (an empty result is the normal state, not a broken scraper).
+        "reseller_id": "fb_pelephone_packages",
+        "carrier": "pelephone",
+        "page_name": "פלאפון - חבילות סלולר",
+        "query": "פלאפון - חבילות סלולר",
+    },
 ]
 
 _LINES = r"(?:מנויים|קווים|קווי(?:\s*סלולר)?)"   # מנויים / קווים / קווי סלולר
@@ -324,7 +338,8 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
     `roaming`: the ad's GB / minutes are bundled ROAMING allowances - they are
     described in the extras and the plan's own volume stays "not stated"."""
     t = (text.replace("–", "-").replace("—", "-").replace("־", "-")
-         .replace("\u200f", "").replace("\u200e", ""))
+         .replace("\u200f", "").replace("\u200e", "")
+         .replace("**", ""))          # markdown-style bold ("ב-**49.90 ₪ לחודש בלבד!**")
     gbs = [] if roaming else [int(g.replace(",", "")) for g in re.findall(_GB, t)]
     if roaming:
         allow_no_gb = True
@@ -353,6 +368,9 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
         perks.append("המחיר לתקופה בלתי קצובה")
     if re.search(r"מחיר\s*קבוע\s*לכל\s*החיים", t):
         perks.append("מחיר קבוע לכל החיים")
+    if re.search(r"חבילת\s*חו[\"״׳']ל\s*כלולה", t):
+        perks.append("חבילת חו\"ל כלולה ומתחדשת בכל חודש"
+                     if "מתחדשת" in t else "חבילת חו\"ל כלולה")
     if roaming:
         perks = _roaming_perks(t) + perks
 
@@ -414,6 +432,12 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
             add(n, price)
         else:
             add(n, float(price) / n, total=float(price))
+    # 4) last resort, an ad with one price and no line count at all:
+    #    "מצטרפים למסלול 5G ב-49.90 ₪ לחודש בלבד" = a single line.
+    if not tiers and not bundles:
+        m = re.search(r"(?<![א-ת])ב-?\s*" + _NUM + r"\s*" + _NIS + r"\s*לחודש", t)
+        if m:
+            add(1, m.group(1))
 
     return [dict(v, data_gb=data_gb, after_price=after, minutes=minutes, gen5=gen5,
                  months=months, perks=perks)
@@ -428,10 +452,10 @@ def _fixed_months(t: str) -> int | None:
          or re.search(r"לאחר\s*(\d{1,2})\s*חודשים", t))
     if m and 1 <= int(m.group(1)) <= 60:
         return int(m.group(1))
-    m = re.search(r"למשך\s*(\d)\s*שנים", t)
+    m = re.search(r"(?:למשך|קבוע\s*ל-?)\s*(\d)\s*שנים", t)
     if m:
         return 12 * int(m.group(1))
-    if re.search(r"לאחר\s*שנה|קבוע\s*ל-?\s*שנה|למשך\s*שנה(?![א-ת])", t):
+    if re.search(r"לאחר\s*שנה|קבוע\s*ל-?\s*שנה|למשך\s*שנה(?![א-ת])|מחיר\s*לשנה(?![א-ת])", t):
         return 12
     if re.search(r"למשך\s*שנתיים|קבוע\s*ל-?\s*שנתיים", t):
         return 24

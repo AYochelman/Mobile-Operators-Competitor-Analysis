@@ -8,8 +8,8 @@
  * wipes on boot. Written AFTER `vite build`, so the PWA service worker never
  * precaches it.
  *
- * NOTE (Stage 1): the file is built but unreferenced — no _redirects rule, no
- * sitemap entry — until the public launch flips MOBILE_B2C_LIVE and adds them.
+ * Public since 2026-12-04: served by the `/mobile-deals /mobile.html 200!`
+ * rule in public/_redirects and listed in sitemap.xml.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'

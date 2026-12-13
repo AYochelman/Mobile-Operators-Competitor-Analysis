@@ -37,6 +37,7 @@ from db import init_db, get_plans, get_changes, get_abroad_plans, get_abroad_cha
                get_user_activity_events, prune_user_activity, \
                create_workspace_invite, get_workspace_invite, use_workspace_invite, \
                get_reseller_plans, save_reseller_plans, filter_undominated_reseller_plans, \
+               merge_duplicate_reseller_offers, \
                get_usa_tourist_plans, save_usa_tourist_plans, \
                log_claude_usage, get_claude_usage_recent, get_claude_usage_summary, get_claude_spend, \
                get_active_coupons, get_all_coupons, upsert_coupon, update_coupon, delete_coupon, \
@@ -1137,8 +1138,9 @@ def api_reseller_plans():
     """Plans offered by Israeli authorized resellers (משווקים).
 
     By rule, only plans that are CHEAPER than the carrier's own offering (or have
-    no comparable carrier plan) are returned. Pass ?all=1 to bypass the filter
-    (useful for debugging / admin).
+    no comparable carrier plan) are returned, and the same offer advertised by
+    several sources comes back once, the other sources in `also_listed`.
+    Pass ?all=1 to bypass both (raw rows, useful for debugging / admin).
     """
     reseller = request.args.get("reseller")
     carrier = request.args.get("carrier")
@@ -1146,6 +1148,7 @@ def api_reseller_plans():
     plans = get_reseller_plans(reseller_id=reseller, carrier=carrier, db_path=_db_path())
     if not show_all:
         plans = filter_undominated_reseller_plans(plans, db_path=_db_path())
+        plans = merge_duplicate_reseller_offers(plans)
     return jsonify(_filter_hidden_carrier(plans))
 
 
@@ -1514,14 +1517,49 @@ ISRAEL_HE = "ישראל"  # ישראל — canonical destination
 _CRUISE_DEST_HE = "קרוז"  # קרוז — synthetic B2C cruise destination (mirrors db._CRUISE_DEST_HE)
 
 
-def _assemble_guest_deals(db_path=None, destination=None, include_local=True):
+def _undominated_deals(deals):
+    """Keep every deal that no other deal of the same provider beats for ANY trip
+    the /esim-deals page can ask for (EsimComparePage `eligible`): a deal passes a
+    trip when gb is None (unlimited) or gb >= the data need, and days is None or
+    days falls in the chosen duration band (7-13 for "week" ...), falling back to
+    days >= stay. Durations are banded, so a longer plan does NOT stand in for a
+    shorter one; only a plan with the same day count, or with no day count (it
+    passes every band), can replace another.
+
+    A dominates B when A.price <= B.price, A.gb >= B.gb (None = unlimited = more)
+    and (A.days == B.days or A.days is None). Ties keep the first deal seen, so
+    exact duplicates collapse to one."""
+    def gb(d):
+        return float("inf") if d["data_gb"] is None else d["data_gb"]
+
+    def price(d):
+        return d["price"] if d["price"] is not None else float("inf")
+
+    ordered = sorted(deals, key=lambda d: (price(d), -gb(d)))
+    kept = []
+    for b in ordered:
+        if not any(gb(a) >= gb(b) and (a["days"] == b["days"] or a["days"] is None)
+                   for a in kept):
+            kept.append(b)
+    return kept
+
+
+def _assemble_guest_deals(db_path=None, destination=None, include_local=True,
+                          trip_complete=False):
     """Build the guest-portal deal list for a destination country = live eSIM
     plans covering it (curated to a clean per-provider ladder). For Israel it also
     appends the curated local Israeli tourist SIMs; abroad destinations get the
     global-eSIM feed only (we carry no foreign local carriers).
 
     Pass include_local=False for the public B2C consumer feed, which compares
-    global-eSIM providers only (no local Israeli tourist SIMs)."""
+    global-eSIM providers only (no local Israeli tourist SIMs).
+
+    trip_complete=True (the /esim-deals feed) replaces the 6-rung size ladder with
+    `_undominated_deals`: the ladder kept one deal per data size picked by price
+    alone (so a cheap 3-day 5GB plan hid the 7-day 5GB plan a week-long trip
+    needs) and sampled only 6 sizes (dropping whole sizes), which made the page
+    under-report the cheapest deal for the trip (2026-12-03: USA, Cyprus, UAE).
+    The hotel guest portal keeps the compact ladder."""
     from collections import defaultdict
     dest = (destination or ISRAEL_HE).strip()
     raw = get_esim_deals_for_destination(dest, db_path=db_path)
@@ -1549,6 +1587,9 @@ def _assemble_guest_deals(db_path=None, destination=None, include_local=True):
     cruise_view = (dest == _CRUISE_DEST_HE)
     curated = []
     for prov, lst in by_prov.items():
+        if trip_complete:
+            curated.extend(_undominated_deals(lst))
+            continue
         # cheapest deal per distinct data size (None = unlimited → sorted last)
         per_size = {}
         for d in lst:
@@ -2351,6 +2392,9 @@ from api.mobile import (  # noqa: E402,F401
     _assemble_mobile_plans,
     api_mobile_compare,
     api_mobile_event,
+    api_mobile_bill_scan,
+    api_mobile_bill_recommend,
+    api_mobile_bill_stats,
     api_mobile_push_subscribe,
     api_mobile_push_unsubscribe,
     _REM_KINDS,
@@ -2422,6 +2466,7 @@ from api.jobs import (  # noqa: E402,F401
     scrape_resellers_job,
     run_morning_check_job,
     run_scraper_drift_job,
+    run_us_price_check_job,
     run_shopify_catalog_job,
     run_forecast_readiness_job,
     api_scraper_drift_now,
@@ -2563,6 +2608,20 @@ from api.setup import (  # noqa: E402,F401
 )
 import api.setup as _setup_bp_mod  # noqa: E402
 app.register_blueprint(_setup_bp_mod.bp)
+from api.coverage import (  # noqa: E402,F401
+    api_coverage_check,
+    api_coverage_status,
+    api_mobile_coverage,
+)
+import api.coverage as _coverage_bp_mod  # noqa: E402
+app.register_blueprint(_coverage_bp_mod.bp)
+from api.us import (  # noqa: E402,F401
+    api_us_compare,
+    api_us_coverage,
+    api_us_event,
+)
+import api.us as _us_bp_mod  # noqa: E402
+app.register_blueprint(_us_bp_mod.bp)
 
 
 if __name__ == "__main__":
@@ -3043,6 +3102,9 @@ if __name__ == "__main__":
     # Weekly scraper drift probe (fixture URL sets re-fetched live) - see run_scraper_drift_job
     scheduler.add_job(run_scraper_drift_job, "cron", day_of_week="sun", hour=6, minute=30,
                       id="scraper_drift", **_job_defaults)
+    # Weekly check that the hand-kept US Plan Compare prices still match the carriers' pages
+    scheduler.add_job(run_us_price_check_job, "cron", day_of_week="mon", hour=7, minute=0,
+                      id="us_price_check", **_job_defaults)
     # Monthly go/no-go for an eSIM price-drop forecast model - see run_forecast_readiness_job
     scheduler.add_job(run_forecast_readiness_job, "cron", day=1, hour=6, minute=0,
                       id="forecast_readiness", **_job_defaults)

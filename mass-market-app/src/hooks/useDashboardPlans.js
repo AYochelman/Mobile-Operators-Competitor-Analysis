@@ -35,6 +35,16 @@ function scopeToProvider(plansGlobal, globalProvider) {
  * Extras that only quote the single-line price as an alternative
  * ("מנוי בודד: 39.9 ₪") are not a condition and are ignored.
  */
+// The API returns one row per offer; when several sources advertise the same
+// offer the others are in `also_listed`, and DashboardPage adds a bullet
+// starting with this prefix that names them.
+export const ALSO_LISTED_PREFIX = 'מופיע גם אצל:'
+
+// Every source behind a resellers row - its own and the merged ones.
+export function resellerSourceIds(plan) {
+  return [plan.reseller_id, ...(plan.also_listed || []).map(a => a.reseller_id)]
+}
+
 export function resellerIsMultiLine(plan) {
   const name = plan.plan_name || ''
   if (/קו בודד|מנוי בודד|\b1\s*-\s*\d+\s*(?:מנויים|קווים)/.test(name)) return false
@@ -43,7 +53,7 @@ export function resellerIsMultiLine(plan) {
   const named = name.match(/(\d+)\+?\s*(?:מנויים|קווים|קווי)/)
   if (named && Number(named[1]) >= 2) return true
   if (/שני קווים|שתי מנויים/.test(name)) return true
-  const extras = (plan.extras || []).filter(e => !String(e).startsWith('משווק:')).join(' | ')
+  const extras = (plan.extras || []).filter(e => !String(e).startsWith('משווק:') && !String(e).startsWith(ALSO_LISTED_PREFIX)).join(' | ')
   const req = extras.match(/(?:בצירוף|בהצטרפות)\s*(\d+)\+?\s*(?:מנויים|קווים)|(\d+)\+?\s*(?:מנויים|קווים)\s*ומעלה/)
   return !!req && Number(req[1] || req[2]) >= 2
 }
@@ -171,7 +181,7 @@ export function filterAndSortPlans(tabPlans, tab, f, ctx) {
     result = result.filter(p => !p.price || !NA.some(v => String(p.price).includes(v)))
   }
   if (tab === 'resellers') {
-    if (f.reseller !== 'all') result = result.filter(p => p.reseller_id === f.reseller)
+    if (f.reseller !== 'all') result = result.filter(p => resellerSourceIds(p).includes(f.reseller))
     if (f.carrier !== 'all') result = result.filter(p => p.carrier === f.carrier)
     if (f.lines === 'single') result = result.filter(p => !resellerIsMultiLine(p))
     if (f.lines === 'multi') result = result.filter(resellerIsMultiLine)

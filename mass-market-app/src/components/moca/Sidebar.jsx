@@ -40,6 +40,9 @@ const Icons = {
   simulator: (
     <svg {...ICON_PROPS}><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="7" cy="18" r="2" fill="currentColor"/></svg>
   ),
+  coverage: (
+    <svg {...ICON_PROPS}><path d="M12 21s-6-5.6-6-10a6 6 0 0 1 12 0c0 4.4-6 10-6 10z"/><path d="M9.5 10.5a3.5 3.5 0 0 1 5 0"/><circle cx="12" cy="12.5" r="1" fill="currentColor"/></svg>
+  ),
   exec: (
     <svg {...ICON_PROPS}><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="14 3 14 9 20 9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>
   ),
@@ -117,6 +120,7 @@ const ICON_FOR_PATH = {
   '/cockpit': Icons.cockpit,
   '/agent-desk': Icons.agentDesk,
   '/simulator': Icons.simulator,
+  '/coverage': Icons.coverage,
   '/executive-summary': Icons.exec,
   '/positioning': Icons.positioning,
   '/history': Icons.history,

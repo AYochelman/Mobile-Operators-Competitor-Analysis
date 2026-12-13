@@ -39,6 +39,9 @@ https://esim.mocaintel.com/*  /esim.html  200
 # HTML carries the correct self-referencing canonical/title/OG (index.html's head
 # would point the canonical at the site root and de-index this page).
 /esim-deals  /esim.html      200!
+# Public consumer domestic-plans page (live 2026-12-04) - same trick: the
+# prerendered mobile.html shell carries its own canonical/title/OG/FAQ.
+/mobile-deals  /mobile.html  200!
 # Short branded link for the TikTok bio → the tagged eSIM compare page.
 /tt          /esim-deals?utm_source=tiktok&utm_campaign=tiktok_bio   302
 # SPA routes. Every route in src/App.jsx is listed EXPLICITLY (instead of one
@@ -49,6 +52,7 @@ https://esim.mocaintel.com/*  /esim.html  200
 /admin/*               /index.html  200
 /agent-desk            /index.html  200
 /simulator             /index.html  200
+/coverage              /index.html  200
 /ai-insights           /index.html  200
 /alerts                /index.html  200
 /archive               /index.html  200
@@ -64,7 +68,6 @@ https://esim.mocaintel.com/*  /esim.html  200
 /home                  /index.html  200
 /invite/*              /index.html  200
 /login                 /index.html  200
-/mobile-deals          /index.html  200
 /news                  /index.html  200
 /notifications         /index.html  200
 /plans                 /index.html  200
@@ -77,6 +80,7 @@ https://esim.mocaintel.com/*  /esim.html  200
 /setup                 /index.html  200
 /ski                   /index.html  200
 /social                /index.html  200
+/us-plans              /index.html  200
 /usa                   /index.html  200
 /usage                 /index.html  200
 /workspace/*           /index.html  200

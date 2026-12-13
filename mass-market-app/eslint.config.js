@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   // Build outputs (SPA bundle + the two SSR prerender bundles) are never linted.
-  globalIgnores(['dist', 'dist-ssr', 'dist-ssr-hotels']),
+  globalIgnores(['dist', 'dist-ssr', 'dist-ssr-hotels', 'dist-us']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

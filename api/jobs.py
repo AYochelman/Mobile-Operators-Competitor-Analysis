@@ -683,6 +683,23 @@ def run_scraper_drift_job(send=True):
     return {"checked": len(results), "off": bad, "results": results, "message": message, "sent": sent}
 
 
+def run_us_price_check_job(send=True):
+    """Weekly (Monday 07:00) check that the hand-kept US Plan Compare catalog
+    (data/us_plans.json) still matches the carriers' pages: a listed price that
+    no longer appears on its source page, pages whose prices moved since last
+    week, pages that could not be read, and plans not re-verified for 45 days.
+    Sends one Telegram summary; changes nothing (see us_price_check.py)."""
+    import us_price_check
+    config = core.load_config()
+    try:
+        r = us_price_check.run(notify=send, config=config)
+    except Exception as e:
+        logger.error(f"US price check failed: {e}")
+        return {"error": str(e)}
+    logger.info(f"US price check: {r['counts']}")
+    return r
+
+
 def run_shopify_catalog_job():
     """Collect the Shopify listings Holafly and Breeze are scraped from
     (scheduled ~80 minutes before each scrape, see shopify_catalog.py).

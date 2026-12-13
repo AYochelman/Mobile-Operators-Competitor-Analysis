@@ -239,6 +239,20 @@
 "endpoint": "engagement.api_get_all_coupons"
 },
 {
+"rule": "/api/coverage/check",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_check"
+},
+{
+"rule": "/api/coverage/status",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_status"
+},
+{
 "rule": "/api/dashboard-setup",
 "methods": [
 "GET"
@@ -536,11 +550,39 @@
 "endpoint": "history.api_market_movers"
 },
 {
+"rule": "/api/mobile/bill-stats",
+"methods": [
+"GET"
+],
+"endpoint": "mobile.api_mobile_bill_stats"
+},
+{
+"rule": "/api/mobile/bill/recommend",
+"methods": [
+"POST"
+],
+"endpoint": "mobile.api_mobile_bill_recommend"
+},
+{
+"rule": "/api/mobile/bill/scan",
+"methods": [
+"POST"
+],
+"endpoint": "mobile.api_mobile_bill_scan"
+},
+{
 "rule": "/api/mobile/compare",
 "methods": [
 "GET"
 ],
 "endpoint": "mobile.api_mobile_compare"
+},
+{
+"rule": "/api/mobile/coverage",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_mobile_coverage"
 },
 {
 "rule": "/api/mobile/event",
@@ -812,6 +854,27 @@
 "GET"
 ],
 "endpoint": "banners.api_store_banners"
+},
+{
+"rule": "/api/us/compare",
+"methods": [
+"GET"
+],
+"endpoint": "us.api_us_compare"
+},
+{
+"rule": "/api/us/coverage",
+"methods": [
+"POST"
+],
+"endpoint": "us.api_us_coverage"
+},
+{
+"rule": "/api/us/event",
+"methods": [
+"POST"
+],
+"endpoint": "us.api_us_event"
 },
 {
 "rule": "/api/usa-plans",
