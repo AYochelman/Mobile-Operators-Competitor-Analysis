@@ -366,7 +366,7 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
         perks.append(f"דמי חיבור חד-פעמיים {float(m.group(1)):g} ₪ לקו")
     if "בלתי קצובה" in t:
         perks.append("המחיר לתקופה בלתי קצובה")
-    if re.search(r"מחיר\s*קבוע\s*לכל\s*החיים", t):
+    if re.search(r"מחיר\s*(?:קבוע\s*)?לכל\s*החיים", t):
         perks.append("מחיר קבוע לכל החיים")
     if re.search(r"חבילת\s*חו[\"״׳']ל\s*כלולה", t):
         perks.append("חבילת חו\"ל כלולה ומתחדשת בכל חודש"
@@ -418,6 +418,10 @@ def parse_offers(text: str, allow_no_gb: bool = False, roaming: bool = False) ->
     #     2026-11). Not "יותר מ-200 ₪" / "פחות מ-": a comparison, not an offer.
     for m in re.finditer(r"(?:החל\s*מ-?|(?<![א-ת])מ-)\s*" + _PRICE + r"\s*לחודש", t):
         if re.search(r"(?:יותר|פחות)\s*$", t[:m.start()]):
+            continue
+        # "החל מ-135 ₪ לחודש למשפחה" (Neptucom FamilyWave, 2026-12): a household
+        # total with no line count, so there is no per-line price to store.
+        if re.match(r"\s*(?:לכל\s*ה|ל)משפחה", t[m.end():]):
             continue
         if data_gb or allow_no_gb:
             add(1, m.group(1) or m.group(2), from_price=True)

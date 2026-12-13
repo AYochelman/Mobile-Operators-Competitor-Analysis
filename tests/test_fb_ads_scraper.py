@@ -504,3 +504,26 @@ def test_pelephone_packages_registered_and_seeded():
     assert "fb_pelephone_packages" in notifier.RESELLER_NAMES
     seeded = [p for p in seed_resellers.PLANS if p["reseller_id"] == "fb_pelephone_packages"]
     assert sorted((p["data_gb"], p["price"]) for p in seeded) == [(400, 25.0), (1000, 33.0)]
+
+
+# --- Neptucom FamilyWave (Ad Library, 2026-12-13): "החל מ-135 ₪ לחודש למשפחה" is
+# a household total with no line count. It was stored as a 135 ₪ single line.
+NEPTUCOM_FAMILY = """ממומן
+לא ניצלת? תעביר. ✈️
+ב־ FamilyWave של נפטוקום יש לכל המשפחה בנק גלישה משותף לחו״ל, ומעבירים ג׳יגה למי שצריך, ישר מהאזור האישי.
+לכל אחד קו ישראלי משלו, כולל שיחות בחו״ל לכל קו, והחו״ל כבר כלול במחיר המנוי החודשי. בלי לקנות חבילה לפני כל טיסה.
+החל מ־135 ₪ לחודש למשפחה. מחיר לכל החיים.
+NEPTUCOM.COM
+סלולרי למשפחות שטסות
+מחיר לכל החיים · 120 יעדים בעולם
+לפרטים"""
+
+
+def test_family_total_is_not_a_single_line_price():
+    assert f.parse_offers(NEPTUCOM_FAMILY, roaming=True) == []
+    assert f.parse_offers("חבילות החל מ-99 ₪ לחודש לכל המשפחה", allow_no_gb=True) == []
+    # whatever order the cards come in, the single-line row is the 39 ₪ one
+    adv = ADV["fb_neptucom"]
+    for ads in ((NEPTUCOM_FAMILY, NEPTUCOM_FROM_39), (NEPTUCOM_FROM_39, NEPTUCOM_FAMILY)):
+        plans = f.plans_from_body(adv, _body(adv["page_name"], *ads), "u")
+        assert [p["price"] for p in plans] == [39.0]
