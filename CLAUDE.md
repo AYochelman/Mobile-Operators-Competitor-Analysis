@@ -30,6 +30,20 @@ sanity check of the prerendered HTML). Local pre-commit hook in `.githooks/pre-c
 JS/JSX is staged. ESLint is green (0 errors); the React-Compiler rules from `eslint-plugin-react-hooks` 6 are `warn`
 in `eslint.config.js` until the flagged effects are reworked - don't turn them back to `error` without fixing them.
 
+**Shared checkout stays on `main` - ship commits through a pushed branch (2026-12-15):** `D:\השוואת MASS MARKET` is
+used by several sessions at once, each with its own uncommitted edits, so never `git switch` / `git checkout -b` / stash
+in it (a branch switch moves everyone; see also the auto "pre-switch" stash trap). Work that goes through review:
+build it in a separate worktree (`git worktree add D:/moca-<topic>-wt -b <branch> origin/main`, copy in only your
+files, commit, push, PR; remove the worktree after the merge). Commits that were already made on local `main` (e.g.
+committing what other sessions left in the tree): push them to a NEW remote branch without switching -
+`git push origin HEAD:refs/heads/<branch>` then `gh pr create --base main --head <branch>` (a PR from `main` into
+`main` is impossible) - and after the merge realign the checkout with `git fetch && git merge --ff-only origin/main`
+(`--delete-branch` on `gh pr merge` cleans up the remote branch). If the tree holds uncommitted copies of files a
+merged PR already changed, identical to the merged version, the fast-forward is blocked by them: stage those files,
+put any file that ALSO carries other sessions' hunks aside (copy it out, `git checkout origin/main -- <file>`), run
+`git merge --ff-only origin/main`, copy the file back and `git reset` - only the other sessions' hunks remain as
+changes. Group a mixed tree into topic commits (code fix / CRM / ops output / banners), scan the diff for secrets first.
+
 ### React Frontend
 ```bash
 cd "D:\השוואת MASS MARKET\mass-market-app"
