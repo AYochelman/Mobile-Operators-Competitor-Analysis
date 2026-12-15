@@ -98,6 +98,8 @@ BREEZ_REGIONAL = [{"title": "North America", "variants": [
 
 
 def test_breez_needs_both_collections(monkeypatch):
+    # The Shopify cache is only the fallback since the API switch (tests/test_breez_api.py)
+    monkeypatch.setattr(breez, "_breez_api_products", lambda: None)
     _serve(monkeypatch, {"breez_country": BREEZ_COUNTRY, "breez_regional": BREEZ_REGIONAL})
     assert sorted(p["original_price"] for p in breez.scrape_breez_global(usd_rate=3.0)) == [3.0, 4.5, 19.0]
     # half a catalog would look like a complete, smaller one
