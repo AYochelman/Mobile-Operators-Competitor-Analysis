@@ -111,8 +111,11 @@ def drafts():
         review = OPS / "content" / "reviews" / p.name
         verdict = None
         if review.exists():
-            m = re.search(r"\b(PASS|FIX|REJECT)\b", _read(review))
-            verdict = m.group(1) if m else None
+            text = _read(review)
+            # the latest review round wins; prefer explicit "Verdict:" lines
+            found = re.findall(r"(?i:verdict):?\**\s*(PASS|FIX|REJECT)\b", text) or \
+                re.findall(r"\b(PASS|FIX|REJECT)\b", text)[:1]
+            verdict = found[-1] if found else None
         out.append({
             "file": p.name,
             "platform": fm.get("platform", ""),
