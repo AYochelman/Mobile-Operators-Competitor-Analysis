@@ -29,6 +29,8 @@ def main():
     ap.add_argument("--min-ratio", type=float, default=0.5)
     ap.add_argument("--notify", action="store_true", help="send the summary to Telegram (config.json)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--out", help="also write the results as JSON to this file "
+                                  "(run_scraper_drift_job reads it)")
     args = ap.parse_args()
 
     providers = args.providers or sf.list_recorded()
@@ -40,6 +42,9 @@ def main():
             flag = {"ok": "  ", "drift": "!!", "error": "XX", "skipped": "--"}[r["status"]]
             print(f"{flag} {p:<22} {r['status']:<8} live={r.get('live', '-'):<5} "
                   f"expected={r.get('expected', '-'):<5} {r.get('secs', '')}s {r.get('error', '')}", flush=True)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            json.dump(results, f, ensure_ascii=False)
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=1))
     else:

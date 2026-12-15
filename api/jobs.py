@@ -663,11 +663,40 @@ def run_scraper_drift_job(send=True):
     count the fixture reproduces (scraper_fixtures.drift_check). Catches a
     redesigned site DAYS before the morning digest notices aged rows - and does
     it with ~12 requests per provider instead of a full scrape.
+
+    Runs in a CHILD PROCESS (scripts/scraper_drift_check.py --out). The fixture
+    harness patches requests.get, urllib, time.sleep, the FX getters and
+    shopify_catalog.LIVE module-wide while it runs; in the Flask process that
+    leaked into every other thread. On 2026-12-06 it ran inside the 06:10
+    Shopify collection, whose listing requests then failed with "not in
+    fixture", so Holafly and Breeze missed the 07:30 scrape.
     """
+    import subprocess
+    import sys
+    import tempfile
     import scraper_fixtures as _sf
     import notifier
     config = core.load_config()
-    results = _sf.run_drift_check_all(min_ratio=float(config.get("scraper_drift_min_ratio", 0.5)))
+    root = os.path.dirname(os.path.abspath(core.__file__))
+    fd, out_path = tempfile.mkstemp(prefix="drift_", suffix=".json")
+    os.close(fd)
+    try:
+        proc = subprocess.run(
+            [sys.executable, os.path.join(root, "scripts", "scraper_drift_check.py"),
+             "--min-ratio", str(float(config.get("scraper_drift_min_ratio", 0.5))),
+             "--out", out_path],
+            cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=3600)
+        if proc.returncode != 0:
+            raise RuntimeError(f"drift child exited {proc.returncode}: "
+                               f"{(proc.stderr or proc.stdout)[-800:]}")
+        with open(out_path, encoding="utf-8") as f:
+            results = json.load(f)
+    finally:
+        try:
+            os.remove(out_path)
+        except OSError:
+            pass
     message = _sf.format_drift_report(results)
     bad = [r["provider"] for r in results if r["status"] in ("drift", "error")]
     if bad:
@@ -711,8 +740,14 @@ def run_shopify_catalog_job():
     collected is logged; its rows then age and the morning check reports it.
     """
     import shopify_catalog
+    # Finish at least 10 minutes before the scrape this run feeds: on 2026-12-05
+    # a 100-minute run that started 80 minutes ahead finished at 07:41, after the
+    # 07:30 scrape had already read the old cache. The lead itself comes from
+    # config.json shopify_catalog_lead_minutes (scheduled in app.py).
+    lead = int(core.load_config().get("shopify_catalog_lead_minutes", 80))
+    max_minutes = max(30, min(120, lead - 10))
     try:
-        results = shopify_catalog.collect()
+        results = shopify_catalog.collect(max_minutes=max_minutes)
     except Exception as e:
         logger.error(f"Shopify catalog job failed: {e}", exc_info=True)
         return {"error": str(e)}
