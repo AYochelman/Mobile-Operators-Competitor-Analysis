@@ -215,7 +215,13 @@ BREEZ_EN_TO_HEBREW = {
     "Middle East Lite": "\u05d4\u05de\u05d6\u05e8\u05d7 \u05d4\u05ea\u05d9\u05db\u05d5\u05df \u05dc\u05d9\u05d9\u05d8",
     "Europe Lite": "\u05d0\u05d9\u05e8\u05d5\u05e4\u05d4 \u05dc\u05d9\u05d9\u05d8",
     # Regions (regional-bundles collection)
+    # The store renamed "EU+" to "Europe" (37 areas) and the scraper dropped it
+    # silently until the API comparison of 2026-12-15 found it; both keys map to
+    # the label the history was kept under.
+    "Europe": "\u05d0\u05d9\u05e8\u05d5\u05e4\u05d4+",
     "EU+": "\u05d0\u05d9\u05e8\u05d5\u05e4\u05d4+",
+    "Oceania": "\u05d0\u05d5\u05e7\u05d9\u05d0\u05e0\u05d9\u05d4",
+    "Aaland Islands": "\u05d0\u05d9\u05d9 \u05d0\u05d5\u05dc\u05e0\u05d3",
     "North America": "\u05e6\u05e4\u05d5\u05df \u05d0\u05de\u05e8\u05d9\u05e7\u05d4",
     "Middle East": "\u05d4\u05de\u05d6\u05e8\u05d7 \u05d4\u05ea\u05d9\u05db\u05d5\u05df",
     "Asia": "\u05d0\u05e1\u05d9\u05d4",
@@ -224,218 +230,219 @@ BREEZ_EN_TO_HEBREW = {
 }
 
 
-# English product title -> Shopify product handle (breezesim.com/products/<handle>),
-# from the same country-bundles + regional-bundles collections the scraper reads. Used
-# by app.py to build per-destination affiliate deep-links (/go/breez?dest=...) with the
-# UpPromote sca_ref param. Format verified via the dashboard "Get product link" tool
-# 2026-07-06 (it emits exactly /products/<handle>?sca_ref=<tag>). Regenerate when Breeze
-# changes its catalog (scratchpad breez_en_handles.py: fetch collections, map title->handle).
+# English product title -> Shopify product handle (breezesim.com/products/<handle>).
+# Used by app.py to build per-destination affiliate deep-links (/go/breez?dest=...)
+# with the UpPromote sca_ref param (Breeze confirmed 2026-12-15: product URL + sca_ref).
+# GENERATED 2026-12-15 from the `link` field of the official API (/v1/products): the
+# old hand-kept map had 136 of 203 handles that no longer matched the store's links.
+# Regenerate from a fresh API pull when Breeze changes its catalog.
 BREEZ_EN_TO_HANDLE = {
-    "Africa": "esimg_raf_v2",
-    "Albania": "esimg_al_v2",
-    "Algeria": "esimg_dz_v2",
-    "Andorra": "esimg_ad_v2",
-    "Anguilla": "esimg_ai_v2",
-    "Antigua And Barbuda": "esimg_ag_v2",
+    "Aaland Islands": "esim-aaland-islands",
+    "Africa": "esim-africa",
+    "Albania": "esim_albania",
+    "Algeria": "esim-algeria",
+    "Andorra": "esim-andorra",
+    "Anguilla": "esim-anguilla",
+    "Antigua And Barbuda": "esim-antigua-and-barbuda",
     "Argentina": "esim-argentina",
-    "Armenia": "esimg_am_v2",
+    "Armenia": "esim-armenia",
     "Aruba": "esim-aruba",
     "Asia": "esim-asia",
     "Australia": "esim-australia",
-    "Austria": "esimg_at_v2",
-    "Azerbaijan": "esimg_az_v2",
+    "Austria": "esim-austria",
+    "Azerbaijan": "esim-azerbaijan",
     "Bahamas": "esim-bahamas",
-    "Bahrain": "esimg_bh_v2",
+    "Bahrain": "esim-bahrain",
     "Balkans": "esim-balkans",
-    "Bangladesh": "esimg_bd_v2",
-    "Barbados": "esimg_bb_v2",
-    "Belarus": "esimg_by_v2",
-    "Belgium": "esimg_be_v2",
-    "Benin": "esimg_bj_v2",
+    "Bangladesh": "esim-bangladesh",
+    "Barbados": "esim-barbados",
+    "Belarus": "esim-belarus",
+    "Belgium": "esim-belgium",
+    "Benin": "esim-benin",
     "Bermuda": "esim-bermuda",
-    "Bolivia": "esimg_bo_v2",
+    "Bolivia": "esim-bolivia",
     "Bonaire, saint Eustatius and Saba": "esim-bonaire-saint-eustatius-and-saba",
-    "Bosnia And Herzegovina": "esimg_ba_v2",
-    "Botswana": "esimg_bw_v2",
+    "Bosnia And Herzegovina": "esim-bosnia-and-herzegovina",
+    "Botswana": "esim-botswana",
     "Brazil": "esim-brazil",
-    "Brunei": "esimg_bn_v2",
-    "Bulgaria": "esimg_bg_v2",
-    "Burkina Faso": "esimg_bf_v2",
+    "Brunei": "esim-brunei",
+    "Bulgaria": "esim-bulgaria",
+    "Burkina Faso": "esim-burkina-faso",
     "CENAM": "esim-cenam",
     "CIS": "esim-cis-region",
-    "Cambodia": "esimg_kh_v2",
-    "Cameroon": "esimg_cm_v2",
+    "Cambodia": "esim-cambodia",
+    "Cameroon": "esim-cameroon",
     "Canada": "esim-canada",
-    "Canary Islands": "esimg_ic_v2",
+    "Canary Islands": "esim-canary-islands",
     "Cape Verde": "esim-cape-verde",
     "Caribbean": "esim-caribbean",
-    "Cayman Islands": "esimg_ky_v2",
-    "Central African Republic": "esimg_cf_v2",
-    "Chad": "esimg_td_v2",
-    "Chile": "esimg_cl_v2",
+    "Cayman Islands": "esim-cayman-islands",
+    "Central African Republic": "esim-central-african-republic",
+    "Chad": "esim-chad",
+    "Chile": "esim-chile",
     "China": "esim-china",
     "Colombia": "esim-colombia",
-    "Congo": "esimg_cg_v2",
-    "Congo-the Democratic Republic of the": "esimg_cd_v2",
+    "Congo": "esim-congo",
+    "Congo-the Democratic Republic of the": "esim-congo-democratic-republic-of-the",
     "Costa Rica": "esim-costa-rica",
-    "Croatia": "esimg_hr_v2",
+    "Croatia": "esim-croatia",
     "Cuba": "esim-cuba",
     "Curacao": "esim-curacao",
-    "Cyprus": "esimg_cy_v2",
-    "Czech Republic": "esimg_cz_v2",
-    "Denmark": "esimg_dk_v2",
-    "Dominica": "esimg_dm_v2",
+    "Cyprus": "esim-cyprus",
+    "Czech Republic": "esim-czech-republic",
+    "Denmark": "esim-denmark",
+    "Dominica": "esim-dominica",
     "Dominican Republic": "esim-dominican-republic",
-    "EU+": "esim-europe",
-    "Ecuador": "esimg_ec_v2",
+    "Ecuador": "esim-ecuador",
     "Egypt": "esim-egypt",
-    "El Salvador": "esimg_sv_v2",
-    "Estonia": "esimg_ee_v2",
+    "El Salvador": "esim-el-salvador",
+    "Estonia": "esim-estonia",
     "Ethiopia": "esim-ethiopia",
+    "Europe": "esim-europe",
     "Europe Lite": "esim-europe-lite",
-    "Faroe Islands": "esimg_fo_v2",
-    "Fiji": "esimg_fj_v2",
-    "Finland": "esimg_fi_v2",
+    "Faroe Islands": "esim-faroe-islands",
+    "Fiji": "esim-fiji",
+    "Finland": "esim-finland",
     "France": "esim-france",
-    "French Guiana": "esimg_gf_v2",
-    "Gabon": "esimg_ga_v2",
-    "Georgia": "esimg_ge_v2",
+    "French Guiana": "esim-french-guiana",
+    "Gabon": "esim-gabon",
+    "Georgia": "esim-georgia",
     "Germany": "esim-germany",
-    "Ghana": "esimg_gh_v2",
-    "Gibraltar": "esimg_gi_v2",
+    "Ghana": "esim-ghana",
+    "Gibraltar": "esim-gibraltar",
     "Global": "esim-global",
     "Greece": "esim-greece",
-    "Greenland": "esimg_gl_v2",
-    "Grenada": "esimg_gd_v2",
-    "Guadeloupe": "esimg_gp_v2",
-    "Guam": "esimg_gu_v2",
-    "Guatemala": "esimg_gt_v2",
-    "Guernsey": "esimg_gg_v2",
-    "Guinea": "esimg_gn_v2",
-    "Guinea-Bissau": "esimg_gw_v2",
-    "Guyana": "esimg_gy_v2",
+    "Greenland": "esim-greenland",
+    "Grenada": "esim-grenada",
+    "Guadeloupe": "esim-guadeloupe",
+    "Guam": "esim-guam",
+    "Guatemala": "esim-guatemala",
+    "Guernsey": "esim-guernsey",
+    "Guinea": "esim-guinea",
+    "Guinea-Bissau": "esim-guinea-bissau",
+    "Guyana": "esim-guyana",
     "Haiti": "esim-haiti",
     "Hawaii": "esim-hawaii",
-    "Honduras": "esimg_hn_v2",
+    "Honduras": "esim-honduras",
     "Hong Kong": "esim-hong-kong",
     "Hungary": "esim-hungary",
-    "Iceland": "esimg_is_v2",
+    "Iceland": "esim-iceland",
     "India": "esim-india",
-    "Indonesia": "esimg_id_v2",
-    "Iran-Islamic Republic of": "esimg_ir_v2",
+    "Indonesia": "esim-indonesia",
+    "Iran-Islamic Republic of": "esim-iran",
     "Ireland": "esim-ireland",
-    "Isle of Man": "esimg_im_v2",
-    "Israel": "esimg_il_v2",
+    "Isle of Man": "esim-isle-of-man",
+    "Israel": "esim-israel",
     "Italy": "esim-italy",
-    "Ivory Coast": "esimg_ci_v2",
-    "Jamaica": "esimg_jm_v2",
+    "Ivory Coast": "esim-ivory-coast",
+    "Jamaica": "esim-jamaica",
     "Japan": "esim-japan",
-    "Jersey": "esimg_je_v2",
-    "Jordan": "esimg_jo_v2",
-    "Kazakhstan": "esimg_kz_v2",
-    "Kenya": "esimg_ke_v2",
+    "Jersey": "esim-jersey",
+    "Jordan": "esim-jordan",
+    "Kazakhstan": "esim-kazakhstan",
+    "Kenya": "esim-kenya",
     "Korea Republic of": "esim-south-korea",
-    "Kyrgyzstan": "esimg_kg_v2",
-    "Laos": "esimg_la_v2",
-    "Latvia": "esimg_lv_v2",
-    "Lesotho": "esimg_ls_v2",
-    "Liberia": "esimg_lr_v2",
-    "Liechtenstein": "esimg_li_v2",
-    "Lithuania": "esimg_lt_v2",
-    "Luxembourg": "esimg_lu_v2",
-    "Macao": "esimg_mo_v2",
-    "Madagascar": "esimg_mg_v2",
-    "Malawi": "esimg_mw_v2",
-    "Malaysia": "esimg_my_v2",
-    "Mali": "esimg_ml_v2",
-    "Malta": "esimg_mt_v2",
-    "Martinique": "esimg_mq_v2",
-    "Mauritania": "esimg_mr_v2",
-    "Mauritius": "esimg_mu_v2",
-    "Mayotte": "esimg_yt_v2",
+    "Kyrgyzstan": "esim-kyrgyzstan",
+    "Laos": "esim-laos",
+    "Latvia": "esim-latvia",
+    "Lesotho": "esim-lesotho",
+    "Liberia": "esim-liberia",
+    "Liechtenstein": "esim-liechtenstein",
+    "Lithuania": "esim-lithuania",
+    "Luxembourg": "esim-luxembourg",
+    "Madagascar": "esim-madagascar",
+    "Malawi": "esim-malawi",
+    "Malaysia": "esim-malaysia",
+    "Mali": "esim-mali",
+    "Malta": "esim-malta",
+    "Martinique": "esim-martinique",
+    "Mauritania": "esim-mauritania",
+    "Mauritius": "esim-mauritius",
+    "Mayotte": "esim-mayotte",
     "Mexico": "esim-mexico",
-    "Middle East": "esimg_rme_v2",
+    "Middle East": "esim-middle-east",
     "Middle East and North Africa": "esim-middle-east-and-north-africa",
-    "Moldova": "esimg_md_v2",
-    "Monaco": "esimg_mc_v2",
-    "Mongolia": "esimg_mn_v2",
-    "Montenegro": "esimg_me_v2",
-    "Montserrat": "esimg_ms_v2",
+    "Moldova": "esim-moldova",
+    "Monaco": "esim-monaco",
+    "Mongolia": "esim-mongolia",
+    "Montenegro": "esim-montenegro",
+    "Montserrat": "esim-montserrat",
     "Morocco": "esim-morocco",
-    "Mozambique": "esimg_mz_v2",
-    "Namibia": "esimg_na_v2",
-    "Nauru": "esimg_nr_v2",
+    "Mozambique": "esim-mozambique",
+    "Namibia": "esim-namibia",
+    "Nauru": "esim-nauru",
     "Netherlands": "esim-netherlands",
     "Netherlands Antilles": "esim-netherlands-antilles",
-    "New Zealand": "esimg_nz_v2",
-    "Nicaragua": "esimg_ni_v2",
-    "Niger": "esimg_ne_v2",
-    "Nigeria": "esimg_ng_v2",
+    "New Zealand": "esim-new-zealand",
+    "Nicaragua": "esim-nicaragua",
+    "Niger": "esim-niger",
+    "Nigeria": "esim-nigeria",
     "North America": "esim-north-america",
-    "North Macedonia": "esimg_mk_v2",
+    "North Macedonia": "esim-north-macedonia",
     "Northern Cyprus": "esim-northern-cyprus",
-    "Norway": "esimg_no_v2",
-    "Oman": "esimg_om_v2",
-    "Pakistan": "esimg_pk_v2",
-    "Palestine": "esimg_ps_v2",
+    "Norway": "esim-norway",
+    "Oceania": "esim-oceania",
+    "Oman": "esim-oman",
+    "Pakistan": "esim-pakistan",
+    "Palestine": "esim-palestine",
     "Panama": "esim-panama",
-    "Papua New Guinea": "esimg_pg_v2",
-    "Paraguay": "esimg_py_v2",
+    "Papua New Guinea": "esim-papua-new-guinea",
+    "Paraguay": "esim-paraguay",
     "Peru": "esim-peru",
     "Philippines": "esim-philippines",
-    "Poland": "esimg_pl_v2",
+    "Poland": "esim-poland",
     "Portugal": "esim-portugal",
     "Puerto Rico": "esim-puerto-rico",
-    "Qatar": "esimg_qa_v2",
-    "Reunion": "esimg_re_v2",
-    "Romania": "esimg_ro_v2",
-    "Russian Federation": "esimg_ru_v2",
-    "Rwanda": "esimg_rw_v2",
-    "Saint Barthelemy": "esimg_bl_v2",
-    "Saint Kitts And Nevis": "esimg_kn_v2",
+    "Qatar": "esim-qatar",
+    "Reunion": "esim-reunion",
+    "Romania": "esim-romania",
+    "Russian Federation": "esim-russia",
+    "Rwanda": "esim-rwanda",
+    "Saint Barthelemy": "esim-saint-barthelemy",
+    "Saint Kitts And Nevis": "esim-saint-kitts-and-nevis",
     "Saint Lucia": "esim-saint-lucia",
-    "Saint Martin": "esimg_mf_v2",
-    "Saint Vincent And The Grenadines": "esimg_vc_v2",
-    "Samoa": "esimg_eh_v2",
+    "Saint Martin": "esim-saint-martin",
+    "Saint Vincent And The Grenadines": "esim-saint-vincent-and-the-grenadines",
+    "Samoa": "esim-samoa",
     "Saudi Arabia": "esim-saudi-arabia",
-    "Senegal": "esimg_sn_v2",
-    "Serbia": "esimg_rs_v2",
+    "Senegal": "esim-senegal",
+    "Serbia": "esim-serbia",
     "Seychelles": "esim-seychelles",
-    "Singapore": "esimg_sg_v2",
-    "Slovakia": "esimg_sk_v2",
-    "Slovenia": "esimg_si_v2",
+    "Singapore": "esim-singapore",
+    "Slovakia": "esim-slovakia",
+    "Slovenia": "esim-slovenia",
     "South Africa": "esim-south-africa",
     "South America": "esim-south-america",
     "Spain": "esim-spain",
-    "Sri Lanka": "esimg_lk_v2",
-    "Sudan": "esimg_sd_v2",
-    "Suriname": "esimg_sr_v2",
-    "Swaziland": "esimg_sz_v2",
-    "Sweden": "esimg_se_v2",
+    "Sri Lanka": "esim-sri-lanka",
+    "Sudan": "esim-sudan",
+    "Suriname": "esim-suriname",
+    "Swaziland": "esim-eswatini-swaziland",
+    "Sweden": "esim-sweden",
     "Switzerland": "esim-switzerland",
     "Taiwan-Province of China": "esim-taiwan",
-    "Tajikistan": "esimg_tj_v2",
+    "Tajikistan": "esim-tajikistan",
     "Tanzania, United Republic of": "esim-tanzania",
     "Thailand": "esim-thailand",
     "Togo": "esim-togo",
-    "Tonga": "esimg_to_v2",
-    "Trinidad And Tobago": "esimg_tt_v2",
+    "Tonga": "esim-tonga",
+    "Trinidad And Tobago": "esim-trinidad-and-tobago",
     "Tunisia": "esim-tunisia",
     "Turkey": "esim-turkey",
-    "Turks And Caicos Islands": "esimg_tc_v2",
-    "Uganda": "esimg_ug_v2",
-    "Ukraine": "esimg_ua_v2",
+    "Turks And Caicos Islands": "esim-turks-and-caicos-islands",
+    "Uganda": "esim-uganda",
+    "Ukraine": "esim-ukraine",
     "United Arab Emirates": "esim-united-arab-emirates",
     "United Kingdom": "esim-united-kingdom",
     "United States of America": "esim-usa",
-    "Uruguay": "esimg_uy_v2",
-    "Uzbekistan": "esimg_uz_v2",
+    "Uruguay": "esim-uruguay",
+    "Uzbekistan": "esim-uzbekistan",
     "Vanuatu": "esim-vanuatu",
-    "Vatican City": "esimg_va_v2",
+    "Vatican City": "esim-vatican-city",
     "VietNam": "esim-vietnam",
-    "Virgin Islands - British": "esimg_vg_v2",
+    "Virgin Islands - British": "esim-british-virgin-islands",
     "Virgin Islands - United States": "esim-virgin-islands-us",
-    "Zambia": "esimg_zm_v2",
+    "Zambia": "esim-zambia",
 }
 
 
@@ -448,15 +455,96 @@ BREEZ_HEB_TO_HANDLE = {
 }
 
 
-def scrape_breez_global(_page=None, usd_rate=None):
-    """Scrape Breeze eSIM global plans via Shopify JSON API (USD base pricing, no browser).
+BREEZ_API_URL = "https://api.breezesim.com/v1/products"
+BREEZ_API_PAGE_SIZE = 100   # the API's maximum
+BREEZ_API_MAX_PAGES = 200   # runaway guard (the catalog is ~33 pages)
+# Until this date a failed API run falls back to the Shopify cache that
+# shopify_catalog.collect() still gathers. After it: drop the fallback below,
+# breez_country / breez_regional from shopify_catalog.SOURCES / ORDER, and
+# breez_global from scraper_fixtures.NO_LIVE_DRIFT.
+BREEZ_SHOPIFY_FALLBACK_UNTIL = "2026-12-29"
 
-    Prices are fetched in the shop's BASE currency (USD) and converted to ILS
-    with usd_rate. Do NOT request `currency=ILS` from Shopify — its converted
-    prices are re-rounded against a daily FX rate, so the whole catalog
-    "changed price" by ±1 ₪ every day (~700 phantom price_change events/day,
-    fixed 2026-07-26). currency='USD' + original_price=USD lets
-    change_detector compare the stable USD value.
+
+def _breez_api_key():
+    """The organisation key Breeze issued on 2026-12-15 (config.json
+    `breez_api_key`, or the BREEZ_API_KEY env var). Empty when unset: the
+    request is still sent, gets a 401, and the scrape takes the fallback."""
+    import json as _json
+    import os as _os
+    key = (_os.environ.get("BREEZ_API_KEY") or "").strip()
+    if key:
+        return key
+    path = _os.path.join(_os.path.dirname(_os.path.abspath(core.__file__)), "config.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return (_json.load(f).get("breez_api_key") or "").strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def _breez_api_products():
+    """Whole catalog from the official Breeze Affiliate API, or None.
+
+    One item per Shopify variant: planName (= the store's product title), sku,
+    link, prices{USD, ILS, ...}, coverages. Breeze: no rate limit, prices are
+    the live store's, catalog changes about monthly. All pages or nothing - a
+    partial catalog would look like a complete, smaller one.
+    """
+    import requests  # module attribute lookup, so the fixture harness can patch it
+    headers = {"Authorization": _breez_api_key(), "Accept": "application/json"}
+    products, page, total = [], 1, None
+    while page <= BREEZ_API_MAX_PAGES:
+        try:
+            r = requests.get(BREEZ_API_URL, params={"limit": BREEZ_API_PAGE_SIZE, "currentPage": page},
+                             headers=headers, timeout=60)
+        except Exception as e:
+            logger.warning(f"Breez API: page {page} failed: {e}")
+            return None
+        if r.status_code != 200:
+            logger.warning(f"Breez API: page {page} HTTP {r.status_code}")
+            return None
+        try:
+            data = r.json()
+        except ValueError:
+            logger.warning(f"Breez API: page {page} is not JSON")
+            return None
+        products.extend(data.get("products") or [])
+        pg = data.get("pagination") or {}
+        total = pg.get("totalItems", total)
+        if page >= int(pg.get("totalPages") or 0):
+            break
+        page += 1
+    if not products or (total and len(products) < int(total)):
+        logger.warning(f"Breez API: incomplete catalog ({len(products)} of {total})")
+        return None
+    return products
+
+
+def _breez_api_as_shopify(items):
+    """API items -> the {title, variants: [{sku, price, available}]} shape the
+    Shopify path produces, so both sources build identical plan rows."""
+    out = []
+    for p in items:
+        usd = (p.get("prices") or {}).get("USD")
+        if not p.get("sku") or usd in (None, ""):
+            continue  # gift cards have no sku
+        out.append({"title": p.get("planName", ""),
+                    "variants": [{"sku": p["sku"], "price": usd, "available": True}]})
+    return out
+
+
+def scrape_breez_global(_page=None, usd_rate=None):
+    """Scrape Breeze eSIM global plans from the official Affiliate API
+    (since 2026-12-15), with the Shopify cache as a temporary fallback.
+
+    The API returned exactly the 3,121 plan names the Shopify path stored, at
+    identical USD prices, so the switch logged no new/removed/price events.
+
+    Prices are taken in USD and converted to ILS with usd_rate. Do NOT switch
+    to the API's ILS price (or Shopify's `currency=ILS`): every stored row has
+    a USD original_price, and the ILS figure follows the shop's FX rounding,
+    which once made the whole catalog "change price" by ±1 ₪ a day
+    (~700 phantom price_change events/day, fixed 2026-07-26).
     """
     import re as _re
 
@@ -488,21 +576,27 @@ def scrape_breez_global(_page=None, usd_rate=None):
             return None
 
     try:
-        country_products = _fetch_products("breez_country")
-        regional_products = _fetch_products("breez_regional")
-        if not country_products or not regional_products:
-            # Both or nothing: half a catalog would look like a complete, smaller one
+        api_items = _breez_api_products()
+        if api_items is not None:
+            products = _breez_api_as_shopify(api_items)
+            logger.info(f"Breez: {len(api_items)} catalog items from the API")
+        else:
+            # Temporary fallback, see BREEZ_SHOPIFY_FALLBACK_UNTIL
+            country_products = _fetch_products("breez_country")
+            regional_products = _fetch_products("breez_regional")
+            if not country_products or not regional_products:
+                # Both or nothing: half a catalog would look like a complete, smaller one
+                logger.warning(
+                    "Breez: API failed and no fresh catalog in the Shopify cache "
+                    f"(country={'ok' if country_products else 'missing'}, "
+                    f"regional={'ok' if regional_products else 'missing'}) - no plans this run")
+                return []
             logger.warning(
-                "Breez: no fresh catalog in the Shopify cache "
-                f"(country={'ok' if country_products else 'missing'}, "
-                f"regional={'ok' if regional_products else 'missing'}) - no plans this run")
-            return []
-        logger.info(
-            f"Breez: {len(country_products)} country products, "
-            f"{len(regional_products)} regional products"
-        )
+                f"Breez: API failed - using the Shopify cache ({len(country_products)} country, "
+                f"{len(regional_products)} regional products)")
+            products = country_products + regional_products
 
-        for product in country_products + regional_products:
+        for product in products:
             title = product.get("title", "")
             heb_name = BREEZ_EN_TO_HEBREW.get(title)
             if not heb_name:
