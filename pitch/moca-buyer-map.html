@@ -1,0 +1,525 @@
+<title>מפת לקוחות MOCA</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap">
+<style>
+/* Layout: one reading column; summary table first, then persona cards grouped by market segment (2-up on wide screens). */
+:root {
+  --bg: #f9f4ee;
+  --card: #fffdf9;
+  --chip: #f5ede0;
+  --line: #e0cdb5;
+  --ink: #3b1f0d;
+  --sub: #7d5f40;
+  --brand: #5c3317;
+  --hot: #c9622f;
+  --hot-ink: #9a4419;
+  --ok: #3d6a33;
+  --font: "Assistant", "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1b130d; --card: #251a12; --chip: #33251a; --line: #4a3726;
+    --ink: #f3e7d9; --sub: #c9ad8d; --brand: #e6b88d; --hot: #e08a55; --hot-ink: #f2a676; --ok: #a3d293;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1b130d; --card: #251a12; --chip: #33251a; --line: #4a3726;
+  --ink: #f3e7d9; --sub: #c9ad8d; --brand: #e6b88d; --hot: #e08a55; --hot-ink: #f2a676; --ok: #a3d293;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font);
+  font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 64px; display: flex; flex-direction: column; gap: 40px; }
+h1, h2, h3, h4 { margin: 0; text-wrap: balance; color: var(--brand); }
+h1 { font-size: clamp(30px, 5vw, 42px); font-weight: 700; line-height: 1.15; }
+h2 { font-size: 24px; font-weight: 700; }
+h3 { font-size: 19px; font-weight: 700; line-height: 1.3; }
+h4 { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--sub); }
+p { margin: 0; }
+.lede { font-size: 18px; color: var(--sub); max-width: 62ch; margin-top: 10px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; color: var(--hot-ink); margin-bottom: 8px; }
+.num { font-variant-numeric: tabular-nums; }
+code, .path { direction: ltr; unicode-bidi: isolate; font-family: ui-monospace, Consolas, monospace; font-size: .85em; }
+
+/* coverage strip */
+.coverage { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.coverage div { display: flex; align-items: baseline; gap: 6px; }
+.coverage b { font-size: 22px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
+.coverage span { color: var(--sub); font-size: 14px; }
+
+/* tempo box */
+.tempo { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; display: grid; gap: 16px; }
+.bars { display: grid; gap: 10px; }
+.bar { display: grid; grid-template-columns: minmax(130px, 210px) 1fr auto; align-items: center; gap: 12px; font-size: 15px; }
+.bar .track { height: 10px; background: var(--chip); border-radius: 5px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--brand); border-radius: 5px; }
+.bar .fill.hot { background: var(--hot); }
+.bar .val { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 64px; text-align: left; }
+.tempo .take { max-width: 70ch; }
+.tempo small { color: var(--sub); font-size: 13px; }
+
+/* summary table */
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
+th, td { text-align: right; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--sub); font-weight: 600; letter-spacing: .03em; background: var(--chip); }
+tr:last-child td { border-bottom: 0; }
+td a { color: var(--ink); font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line); }
+td a:hover { border-bottom-color: var(--hot); }
+td a:focus-visible, button:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; border-radius: 4px; }
+
+/* waves */
+.wave { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+.w1 { background: var(--hot); color: #fff; }
+.w2 { background: var(--chip); color: var(--brand); border: 1px solid var(--line); }
+.w3 { background: transparent; color: var(--sub); border: 1px dashed var(--line); }
+
+/* filter */
+.filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filter span { color: var(--sub); font-size: 14px; margin-inline-end: 4px; }
+.filter button {
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink);
+}
+.filter button[aria-pressed="true"] { background: var(--brand); color: var(--bg); border-color: var(--brand); }
+
+/* segments + cards */
+.segment { display: grid; gap: 16px; }
+.segment > header p { color: var(--sub); margin-top: 4px; max-width: 70ch; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; min-width: 0; scroll-margin-top: 16px; }
+.card header { display: grid; gap: 6px; }
+.card .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.orgs { color: var(--sub); font-size: 14px; }
+dl { margin: 0; display: grid; gap: 10px; }
+dl div { display: grid; grid-template-columns: 112px 1fr; gap: 10px; }
+dt { font-size: 13px; font-weight: 700; color: var(--sub); padding-top: 2px; }
+dd { margin: 0; min-width: 0; }
+.scr { display: inline-block; background: var(--chip); border-radius: 6px; padding: 1px 8px; margin: 2px 0 2px 4px; font-size: 14px; }
+.dash { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+.dash ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }
+.dash li::marker { color: var(--hot); }
+.ask { font-size: 15px; background: var(--chip); border-radius: 8px; padding: 10px 12px; }
+.ask b { color: var(--hot-ink); }
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--sub); }
+.foot b { color: var(--ink); }
+.note { font-size: 14px; color: var(--sub); border-inline-start: 3px solid var(--hot); padding-inline-start: 10px; }
+.colophon { color: var(--sub); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 520px) {
+  dl div { grid-template-columns: 1fr; gap: 2px; }
+  .bar { grid-template-columns: 1fr auto; }
+  .bar .track { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filter button { transition: background .15s, color .15s; }
+}
+</style>
+
+<div class="wrap" dir="rtl" lang="he">
+
+  <header>
+    <p class="eyebrow">MOCA · מודיעין תחרותי לשוק הסלולר</p>
+    <h1>מפת לקוחות MOCA</h1>
+    <p class="lede">12 בעלי תפקידים בשוק הסלולר והנסיעות בישראל. לכל אחד: מה מטריד אותו, על מה נמדדים בתפקיד, איזה מסך קיים ב-MOCA עונה לזה, ומה ייכנס לדשבורד לדוגמה.</p>
+  </header>
+
+  <section class="coverage" aria-label="מה MOCA מכסה היום">
+    <div><b>10</b><span>מפעילים סלולריים</span></div>
+    <div><b>65</b><span>חבילות Mass Market</span></div>
+    <div><b>69</b><span>חבילות חו"ל של המפעילים</span></div>
+    <div><b>37</b><span>ספקי eSIM, כ-61 אלף חבילות</span></div>
+    <div><b>31</b><span>מקורות מתחת לקו</span></div>
+    <div><b>14</b><span>צילומי עמודי בית וחנויות כל בוקר</span></div>
+  </section>
+
+  <section class="tempo" aria-labelledby="tempo-h">
+    <h2 id="tempo-h">קצב השוק ב-30 הימים האחרונים</h2>
+    <div class="bars">
+      <div class="bar"><span>מחירון Mass Market</span><div class="track"><div class="fill" style="width:6%"></div></div><span class="val num">15</span></div>
+      <div class="bar"><span>חבילות חו"ל של המפעילים</span><div class="track"><div class="fill" style="width:7%"></div></div><span class="val num">18</span></div>
+      <div class="bar"><span>מתחת לקו (משווקים, פייסבוק)</span><div class="track"><div class="fill hot" style="width:25%"></div></div><span class="val num">66</span></div>
+      <div class="bar"><span>eSIM גלובלי</span><div class="track"><div class="fill hot" style="width:100%"></div></div><span class="val num">11,048</span></div>
+    </div>
+    <p class="take">המחירון הרשמי זז לאט: 15 שינויים בחודש, מתוכם 3 שינויי מחיר. לכן הערך למפעיל הוא שאף מהלך לא מתפספס ושיש תשובה מוכנה כשהוא קורה. התנועה הגדולה נמצאת מתחת לקו ובעולם ה-eSIM, ושם אי אפשר לעקוב ידנית.</p>
+    <small>סרגל ה-eSIM בסקאלה אחרת: הוא גדול פי 167 מסרגל המשווקים.</small>
+  </section>
+
+  <section aria-labelledby="sum-h" style="display:grid;gap:14px">
+    <h2 id="sum-h">בקצרה</h2>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>תפקיד</th><th>איפה</th><th>גל</th><th>מסלול</th><th>המסך שמוכיח</th></tr></thead>
+        <tbody>
+          <tr><td><a href="#p1">סמנכ"ל/ית שיווק</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w1">גל 1</span></td><td>מקצועי / Enterprise</td><td>חדר מצב</td></tr>
+          <tr><td><a href="#p2">מנהל/ת תמחור ומוצר סלולר</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w1">גל 1</span></td><td>מקצועי</td><td>סימולטור השקה</td></tr>
+          <tr><td><a href="#p3">מנהל/ת מוצר נדידה וחו"ל</a></td><td>כל המפעילים עם חבילות חו"ל</td><td><span class="wave w1">גל 1</span></td><td>Enterprise</td><td>חו"ל מול eSIM</td></tr>
+          <tr><td><a href="#p4">סמנכ"ל/ית מכירות ושימור</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w2">גל 2</span></td><td>מקצועי + עמדות נציג</td><td>עמדת נציג</td></tr>
+          <tr><td><a href="#p5">מנהל/ת דיגיטל ומכירות אונליין</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w2">גל 2</span></td><td>מקצועי</td><td>באנרים</td></tr>
+          <tr><td><a href="#p6">מנהל/ת מודיעין עסקי ואסטרטגיה</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w2">גל 2</span></td><td>Enterprise (API)</td><td>מכונת זמן</td></tr>
+          <tr><td><a href="#p8">מנכ"ל/ית במפעיל קטן</a></td><td>019, רמי לוי, גולן, XPhone, נפטוקום</td><td><span class="wave w2">גל 2</span></td><td>בסיס</td><td>מיצוב + וואטסאפ</td></tr>
+          <tr><td><a href="#p9">צמיחה ותמחור בספק eSIM</a></td><td>ספקי eSIM ישראלים ובינלאומיים</td><td><span class="wave w2">גל 2</span></td><td>מודול eSIM</td><td>eSIM לפי יעד</td></tr>
+          <tr><td><a href="#p7">מנהל/ת שירותי ערך מוסף</a></td><td>פרטנר, סלקום, הוט מובייל</td><td><span class="wave w3">גל 3</span></td><td>חלק ממקצועי</td><td>תוכן</td></tr>
+          <tr><td><a href="#p10">פיתוח עסקי והכנסות נלוות</a></td><td>אשראי, נסיעות, תעופה, ביטוח, מלונות</td><td><span class="wave w3">גל 3</span></td><td>רישיון נתונים / וידג'ט</td><td>eSIM + פורטל אורחים</td></tr>
+          <tr><td><a href="#p11">אנליסט/ית תקשורת</a></td><td>בתי השקעות</td><td><span class="wave w3">גל 3</span></td><td>רישיון נתונים</td><td>היסטוריה יומית</td></tr>
+          <tr><td><a href="#p12">כלכלנים ברגולציה</a></td><td>משרד התקשורת, רשות התחרות</td><td><span class="wave w3">גל 3</span></td><td>מכרז / רישיון</td><td>היסטוריה + משווקים</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">גל 1 = הפגישות שכדאי לקבוע עכשיו, עם הסיפור החזק ביותר. גל 2 = מרחיבים בתוך לקוח קיים או מוכרים מסלול קטן. גל 3 = מחזור מכירה ארוך או מוצר שעוד צריך לארוז.</p>
+  </section>
+
+  <div class="filter" role="group" aria-label="סינון כרטיסים לפי גל">
+    <span>הצגה:</span>
+    <button type="button" id="f-all" data-f="all" aria-pressed="true">הכול</button>
+    <button type="button" id="f-1" data-f="1" aria-pressed="false">גל 1</button>
+    <button type="button" id="f-2" data-f="2" aria-pressed="false">גל 2</button>
+    <button type="button" id="f-3" data-f="3" aria-pressed="false">גל 3</button>
+  </div>
+
+  <!-- Segment 1 -->
+  <section class="segment" aria-labelledby="s1-h">
+    <header>
+      <h2 id="s1-h">מפעילים גדולים</h2>
+      <p>פרטנר, סלקום, הוט מובייל. כאן נמצא רוב התקציב, ובכל חברה יש כמה קונים שונים לאותו מוצר.</p>
+    </header>
+    <div class="cards">
+
+      <article class="card" id="p1" data-wave="1">
+        <header>
+          <div class="top"><h3>סמנכ"ל/ית שיווק, חטיבה פרטית</h3><span class="wave w1">גל 1</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>מבצע של מתחרה מגיע לישיבת ההנהלה לפני שהצוות ראה אותו. אין תמונה אחת שמראה איפה החברה עומדת במחיר ובנפח מול כל השוק.</dd></div>
+          <div><dt>נמדדים על</dt><dd>הצטרפויות נטו, נטישה, ARPU, נראות הקמפיינים.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">חדר מצב</span><span class="scr">דוח מנהלים + AI</span><span class="scr">באנרים</span><span class="scr">מה השתנה בקמפיינים</span><span class="scr">סיכום בוקר</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>המיקום של החברה בסולם המחיר החציוני והנפח, מול כל המפעילים</li>
+            <li>מהלכי המתחרים של השבוע, מדורגים לפי השפעה</li>
+            <li>קמפיינים שהתחלפו בעמודי הבית ובחנויות, עם הכותרת, המחיר והאותיות הקטנות שה-AI קרא</li>
+            <li>מגמת מחיר של 90 יום: החברה מול חציון השוק</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "כמה זמן לקח לכם לדעת על המבצע האחרון של המתחרה הראשי?"</p>
+        <div class="foot"><span>מסלול: <b>מקצועי / Enterprise</b></span></div>
+      </article>
+
+      <article class="card" id="p2" data-wave="1">
+        <header>
+          <div class="top"><h3>מנהל/ת תמחור ומוצר סלולר (Mass Market)</h3><span class="wave w1">גל 1</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>להשיק חבילה בלי לדעת מי כבר נותן יותר באותו מחיר. לשמוע על שינוי מחיר של מתחרה מלקוח או מהמוקד.</dd></div>
+          <div><dt>נמדדים על</dt><dd>מכירות לפי חבילה, ARPU, מרווח.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">סימולטור השקה</span><span class="scr">מיצוב תחרותי</span><span class="scr">היסטוריית שינויים</span><span class="scr">התראות אישיות</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>חבילה מתוכננת בסימולטור: מי עדיף עליה, את מי היא מנצחת, באיזה מחיר היא מובילה</li>
+            <li>חבילות של מתחרים שנותנות יותר GB באותו מחיר או פחות</li>
+            <li>כל שינוי מחיר, השקה והסרה ב-90 יום, לפי מפעיל</li>
+            <li>עלות שנה ראשונה מול המחיר אחרי סוף המבצע</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "לפני ההשקה האחרונה, איך בדקתם איפה החבילה תעמוד בשוק?"</p>
+        <div class="foot"><span>מסלול: <b>מקצועי</b></span></div>
+      </article>
+
+      <article class="card" id="p3" data-wave="1">
+        <header>
+          <div class="top"><h3>מנהל/ת מוצר נדידה וחו"ל</h3><span class="wave w1">גל 1</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל, וגם 019 · גולן · רמי לוי</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>ספקי eSIM לוקחים את הכנסות הנדידה. אין דרך מסודרת לדעת כמה Airalo או Holafly גובים ליוון השבוע מול חבילת החו"ל של החברה.</dd></div>
+          <div><dt>נמדדים על</dt><dd>הכנסות נדידה, שיעור הנוסעים שקונים חבילת חו"ל.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">חו"ל · Roaming</span><span class="scr">eSIM גלובלי</span><span class="scr">גלישה לגולשים</span><span class="scr">נוחתים בארה"ב</span><span class="scr">מתכנן טיול רב-יעדי</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>10 היעדים המובילים: חבילת החו"ל של החברה מול ה-eSIM הזול ביותר באותו נפח ובאותו מספר ימים</li>
+            <li>ספקי eSIM שהורידו מחיר השבוע ביעדים האלה</li>
+            <li>מוכנות לעונה: סקי ב-20 מדינות, ארה"ב, קיץ באירופה</li>
+            <li>חבילות החו"ל של שאר המפעילים, לפי מדינה</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "כמה מהנוסעים שלכם קונים היום eSIM של מישהו אחר?"</p>
+        <div class="foot"><span>מסלול: <b>Enterprise, כולל מודול eSIM</b></span></div>
+      </article>
+
+      <article class="card" id="p4" data-wave="2">
+        <header>
+          <div class="top"><h3>סמנכ"ל/ית מכירות ושימור, מנהל/ת מוקד שימור</h3><span class="wave w2">גל 2</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>לקוח מצטט הצעה של מתחרה או של משווק, והנציג לא יודע אם היא אמיתית ובכמה היא עולה באמת אחרי המבצע.</dd></div>
+          <div><dt>נמדדים על</dt><dd>שיעור שימור, עלות שימור, זמן טיפול.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">עמדת נציג</span><span class="scr">משווקים</span><span class="scr">התראות</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>"הלקוח אומר שקיבל X GB ב-Y ₪": ההצעה המקבילה, עלות שנה ראשונה ומה החבילה של החברה נותנת</li>
+            <li>הצעות מתחת לקו שפעילות כרגע, לפי מפעיל</li>
+            <li>מודעות פייסבוק חדשות של מתחרים ומשווקים</li>
+            <li>התנועה מתחת לקו: 66 שינויים בחודש, פי 4 מהמחירון הרשמי</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "מה הנציג עונה היום כשלקוח שולח צילום מסך של מבצע מפייסבוק?"</p>
+        <div class="foot"><span>מסלול: <b>מקצועי + עמדות נציג</b></span></div>
+      </article>
+
+      <article class="card" id="p5" data-wave="2">
+        <header>
+          <div class="top"><h3>מנהל/ת דיגיטל ומכירות אונליין</h3><span class="wave w2">גל 2</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>קמפיין חדש באתר של מתחרה או בחנות שלו מתגלה באיחור. דפי נחיתה ומודעות פייסבוק לא מופיעים בשום מחירון.</dd></div>
+          <div><dt>נמדדים על</dt><dd>המרות אונליין, עלות לליד, נתח המכירות הדיגיטליות.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">באנרים</span><span class="scr">מכונת זמן</span><span class="scr">משווקים: דפי נחיתה ופייסבוק</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>לוח קריאייטיב יומי: 10 עמודי בית ו-4 חנויות אונליין</li>
+            <li>ציר זמן של הקמפיינים של כל מתחרה, עם מה שה-AI קרא בבאנר</li>
+            <li>דפי נחיתה ומודעות שהופיעו השבוע</li>
+            <li>איך נראה אתר המתחרה בתאריך מסוים בעבר</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "מי בצוות נכנס בבוקר לאתרים של המתחרים, ומה קורה כשאין מי שייכנס?"</p>
+        <div class="foot"><span>מסלול: <b>מקצועי</b></span></div>
+      </article>
+
+      <article class="card" id="p6" data-wave="2">
+        <header>
+          <div class="top"><h3>מנהל/ת מודיעין עסקי ואסטרטגיה</h3><span class="wave w2">גל 2</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל, לרוב יחידת BI או אסטרטגיה</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>דוחות שוק נבנים ידנית מקבצי אקסל. אין היסטוריה עקבית של מחירים לאורך זמן.</dd></div>
+          <div><dt>נמדדים על</dt><dd>מהירות ואיכות התשובות להנהלה.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">מכונת זמן</span><span class="scr">היסטוריה יומית</span><span class="scr">בחדשות</span><span class="scr">API וייצוא</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>מגמות מחיר לפי מפעיל וקטגוריה, מאז אפריל 2026</li>
+            <li>יומן אירועי שוק עם סינון וייצוא</li>
+            <li>כיסוי בתקשורת לפי מפעיל</li>
+            <li>מדד מחיר שוק חודשי</li>
+          </ul>
+        </div>
+        <p class="note">לא להבטיח חיזוי תגובות של מתחרים: בבדיקה על 180 יום לא נמצא אף זוג מפעילים עם דפוס תגובה מובהק.</p>
+        <p class="ask"><b>שאלת פתיחה:</b> "כמה שעות בחודש הולכות היום על איסוף מחירים?"</p>
+        <div class="foot"><span>מסלול: <b>Enterprise (API)</b></span></div>
+      </article>
+
+      <article class="card" id="p7" data-wave="3">
+        <header>
+          <div class="top"><h3>מנהל/ת שירותי ערך מוסף</h3><span class="wave w3">גל 3</span></div>
+          <p class="orgs">פרטנר · סלקום · הוט מובייל</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>מתחרה מאריך את חודשי הניסיון בסייבר או בשעון, וההטבה של החברה נראית פתאום חלשה.</dd></div>
+          <div><dt>נמדדים על</dt><dd>חדירת שירותים, הכנסה משירותים.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">תוכן</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>5 שירותים אצל 4 מפעילים: מחיר והטבה (סייבר, נורטון, שעון eSIM, שיר בהמתנה, תא קולי)</li>
+            <li>שינויי הטבה שזוהו ישירות מדף השירות</li>
+            <li>היסטוריית מחירים לכל שירות</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "איך אתם יודעים מה ההטבה של המתחרים על הסייבר החודש?"</p>
+        <div class="foot"><span>מסלול: <b>חלק מהמסלול המקצועי</b></span></div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- Segment 2 -->
+  <section class="segment" aria-labelledby="s2-h">
+    <header>
+      <h2 id="s2-h">מפעילים קטנים</h2>
+      <p>צוות קטן, תחרות על מחיר, אדם אחד שבודק את השוק בין משימות אחרות.</p>
+    </header>
+    <div class="cards">
+      <article class="card" id="p8" data-wave="2">
+        <header>
+          <div class="top"><h3>מנכ"ל/ית או מנהל/ת שיווק במפעיל קטן</h3><span class="wave w2">גל 2</span></div>
+          <p class="orgs">019 · רמי לוי · גולן · XPhone · נפטוקום</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>מתחרים על המחיר הנמוך, ומבצע זול של מתחרה נתפס באיחור של יום או יומיים.</dd></div>
+          <div><dt>נמדדים על</dt><dd>הצטרפויות, ניוד מספרים, מעמד של "הכי זול".</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">דשבורד</span><span class="scr">מיצוב תחרותי</span><span class="scr">התראות וואטסאפ</span><span class="scr">משווקים</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>"האם אנחנו עדיין הזולים?" בכל מדרגת נפח</li>
+            <li>מי עקף את החברה במחיר השבוע</li>
+            <li>מבצעים מתחת לקו של המפעילים הגדולים שמכוונים לאותו לקוח</li>
+            <li>הודעת וואטסאפ אחת בבוקר עם כל מה שזז</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "מה עלתה לכם הפעם האחרונה שמתחרה הוריד מחיר ולא ידעתם יומיים?"</p>
+        <div class="foot"><span>מסלול: <b>בסיס</b></span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Segment 3 -->
+  <section class="segment" aria-labelledby="s3-h">
+    <header>
+      <h2 id="s3-h">ספקי eSIM</h2>
+      <p>מוצר נפרד מהמנוי למפעילים: אותו מאגר של 37 ספקים, מוצג מנקודת המבט של ספק אחד.</p>
+    </header>
+    <div class="cards">
+      <article class="card" id="p9" data-wave="2">
+        <header>
+          <div class="top"><h3>מנכ"ל/ית או מנהל/ת צמיחה ותמחור בספק eSIM</h3><span class="wave w2">גל 2</span></div>
+          <p class="orgs">ישראלים: VenterraSIM · Nisim · eSIM Max · Simzol · SimTLV · World8. בינלאומיים שמוכרים לישראלים: Airalo · Holafly · Saily · Maya ועוד</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>לא ברור איפה הספק עומד בכל יעד מול 36 ספקים אחרים ומול חבילות החו"ל של המפעילים.</dd></div>
+          <div><dt>נמדדים על</dt><dd>מכירות לפי יעד, המרה, נתח שוק בישראל.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">eSIM גלובלי</span><span class="scr">באנרים גלובליים</span><span class="scr">מתכנן טיול</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>דירוג המחיר של הספק בכל יעד ובכל נפח</li>
+            <li>מתחרים שהורידו מחיר השבוע ביעדים של הספק</li>
+            <li>היעדים שבהם הספק הזול ביותר, והיעדים עם הפער הגדול ביותר</li>
+            <li>הקמפיינים בעמודי הבית של המתחרים</li>
+          </ul>
+        </div>
+        <p class="note">חלק מהספקים כבר שותפי אפיליאייט. מנוי נתונים הוא קשר נוסף, וכדאי להחזיק אותו בנפרד.</p>
+        <p class="ask"><b>שאלת פתיחה:</b> "בכמה יעדים אתם יודעים היום שאתם הזולים?"</p>
+        <div class="foot"><span>מסלול: <b>מודול eSIM (רישיון נפרד)</b></span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Segment 4 -->
+  <section class="segment" aria-labelledby="s4-h">
+    <header>
+      <h2 id="s4-h">גופים משיקים, שוק ההון ורגולציה</h2>
+      <p>קונים שלא מוכרים סלולר, אבל צריכים לדעת מה קורה בו.</p>
+    </header>
+    <div class="cards">
+
+      <article class="card" id="p10" data-wave="3">
+        <header>
+          <div class="top"><h3>מנהל/ת פיתוח עסקי והכנסות נלוות</h3><span class="wave w3">גל 3</span></div>
+          <p class="orgs">חברות כרטיסי אשראי ומועדוני נסיעות · סוכנויות נסיעות · חברות תעופה · ביטוח נסיעות · רשתות מלונות</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>רוצים להציע גלישה בחו"ל ללקוחות בלי לבדוק עשרות ספקים, ולדעת שהמחיר שהם נותנים הוגן.</dd></div>
+          <div><dt>נמדדים על</dt><dd>הכנסה נלווית לנוסע, שביעות רצון.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">eSIM גלובלי</span><span class="scr">מתכנן טיול</span><span class="scr">פורטל אורחים למלונות</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>מחיר השוק ליעדים המובילים של הלקוחות שלהם</li>
+            <li>השוואת ספקים לבחירת שותף</li>
+            <li>דוגמה לווידג'ט השוואה ממותג באתר או באפליקציה שלהם</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "מה אתם עונים היום ללקוח שטס ושואל איך להתחבר לאינטרנט?"</p>
+        <div class="foot"><span>מסלול: <b>רישיון נתונים או וידג'ט ממותג</b></span></div>
+      </article>
+
+      <article class="card" id="p11" data-wave="3">
+        <header>
+          <div class="top"><h3>אנליסט/ית תקשורת בבית השקעות</h3><span class="wave w3">גל 3</span></div>
+          <p class="orgs">פרטנר וסלקום נסחרות בבורסה. אנליסטים בבתי ההשקעות ובחברות המחקר</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>לחץ מחירים מופיע בדוחות רק אחרי רבעון.</dd></div>
+          <div><dt>נמדדים על</dt><dd>דיוק התחזיות.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">היסטוריה יומית</span><span class="scr">היסטוריית שינויים</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>מדד מחיר שוק חודשי ומגמה</li>
+            <li>מספר שינויי מחיר, השקות והסרות לפי מפעיל ברבעון</li>
+            <li>הפער בין מחירי הנדידה למחירי ה-eSIM לאורך זמן</li>
+          </ul>
+        </div>
+        <p class="ask"><b>שאלת פתיחה:</b> "איך אתם מודדים היום לחץ מחירים בין דוח לדוח?"</p>
+        <div class="foot"><span>מסלול: <b>רישיון נתונים חודשי</b></span></div>
+      </article>
+
+      <article class="card" id="p12" data-wave="3">
+        <header>
+          <div class="top"><h3>כלכלנים במשרד התקשורת וברשות התחרות</h3><span class="wave w3">גל 3</span></div>
+          <p class="orgs">משרד התקשורת · רשות התחרות</p>
+        </header>
+        <dl>
+          <div><dt>מה מטריד</dt><dd>מעקב אחרי התחרות ושקיפות המחירים, לרוב בסקרים תקופתיים.</dd></div>
+          <div><dt>נמדדים על</dt><dd>תמונת שוק עדכנית לקבלת החלטות.</dd></div>
+          <div><dt>המסכים שמוכיחים</dt><dd><span class="scr">היסטוריה יומית</span><span class="scr">מיצוב תחרותי</span><span class="scr">משווקים</span></dd></div>
+        </dl>
+        <div class="dash">
+          <h4>בדשבורד לדוגמה</h4>
+          <ul>
+            <li>פיזור המחירים בכל מדרגת נפח לאורך זמן</li>
+            <li>כניסות ויציאות של חבילות</li>
+            <li>הפער בין המחירון הרשמי להצעות מתחת לקו</li>
+          </ul>
+        </div>
+        <p class="note">מחזור רכש ארוך, לרוב דרך מכרז.</p>
+        <p class="ask"><b>שאלת פתיחה:</b> "איך נמדדת היום שקיפות המחירים בסלולר?"</p>
+        <div class="foot"><span>מסלול: <b>מכרז או רישיון נתונים</b></span></div>
+      </article>
+
+    </div>
+  </section>
+
+  <p class="colophon">המספרים מבסיס הנתונים של MOCA, 30 בנובמבר 2026. הרשימה מתארת תפקידים בלבד, בלי שמות של אנשים.</p>
+</div>
+
+<script>
+(function () {
+  var buttons = document.querySelectorAll('.filter button');
+  var cards = document.querySelectorAll('.card');
+  var segments = document.querySelectorAll('.segment');
+  function apply(f) {
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.f === f)); });
+    cards.forEach(function (c) { c.hidden = !(f === 'all' || c.dataset.wave === f); });
+    segments.forEach(function (s) { s.hidden = !s.querySelector('.card:not([hidden])'); });
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { apply(b.dataset.f); }); });
+  document.querySelectorAll('td a[href^="#p"]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      var card = document.querySelector(a.getAttribute('href'));
+      if (card && card.hidden) apply('all');
+    });
+  });
+})();
+</script>

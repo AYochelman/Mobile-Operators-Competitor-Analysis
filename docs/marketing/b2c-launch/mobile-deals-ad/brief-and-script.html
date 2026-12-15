@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOCA סלולר - בריף ותסריט</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap">
+<style>
+/*
+VOICE: a production brief for an animation studio; warm, plain, every claim checkable.
+IDEA: a real agency job sheet, the brand's own mocha bill-check card turned into paper.
+PICTURE: the 30-second spot as a proportional timeline strip, beat by beat.
+COLOUR and TYPE: MOCA brand, mocha #5c3317 field, cream, orange #c9622f accent, saving green; Assistant.
+LAYOUT: brown hero band with the idea + timeline, then brief, script table, cutdowns, open decisions.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#f9f4ee,#1c130d);--card:light-dark(#fff,#281b12);--ink:light-dark(#3b1f0d,#f3e7d8);
+  --sub:light-dark(#6f553b,#c8b29a);--line:light-dark(#e0cdb5,#4a3626);--cream:light-dark(#f5ede0,#33241a);
+  --c1:#5c3317;--c2:#c9622f;--save:light-dark(#3d6a33,#8fc47f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 'Assistant',system-ui,'Segoe UI',sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+.hero{background:linear-gradient(150deg,#5c3317,#3d2010);color:#fff}
+.hero .kick{font-weight:700;opacity:.8;font-size:15px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:6px 0 10px;text-wrap:balance;font-weight:800}
+.lead{font-size:18px;max-width:62ch;opacity:.92;margin:0}
+.tag{display:inline-block;margin-top:16px;background:#fff;color:#3b1f0d;border-radius:16px;padding:12px 18px;font-weight:800;font-size:19px;box-shadow:0 12px 30px rgba(0,0,0,.28)}
+.tag small{display:block;font-weight:700;font-size:14px;color:#8f3f16}
+.tl{margin-top:30px}
+.tl-h{display:flex;justify-content:space-between;font-size:13px;opacity:.75;margin-bottom:6px}
+.strip{display:flex;gap:3px;height:74px}
+.beat{border-radius:10px;padding:8px 9px;display:flex;flex-direction:column;justify-content:space-between;font-size:13px;line-height:1.25;overflow:hidden;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16)}
+.beat b{font-size:13.5px}
+.beat.k{background:var(--c2);border-color:var(--c2)}
+.beat.e{background:#fff;color:#3b1f0d}
+.beat span{opacity:.8;white-space:nowrap}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+.nav a{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:700}
+.nav a:hover{background:rgba(255,255,255,.12)}
+h2{font-size:30px;line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h3{font-size:19px;margin:22px 0 6px}
+.sec-sub{color:var(--sub);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+.card h3{margin-top:0}
+ul{margin:6px 0 0;padding-inline-start:20px}li{margin:4px 0}
+.diff{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--card)}
+.diff div{padding:12px 16px;border-top:1px solid var(--line)}
+.diff .h{font-weight:800;background:var(--cream);border-top:0}
+.diff .us{border-inline-start:1px solid var(--line)}
+.diff .us::before{content:"✓ ";color:var(--save);font-weight:800}
+.msg{font-size:24px;font-weight:800;line-height:1.3;border-inline-start:5px solid var(--c2);padding:4px 16px;margin:8px 0 0}
+.sw{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.sw i{display:inline-flex;align-items:center;gap:8px;font-style:normal;font-size:14px}
+.sw i::before{content:"";width:22px;height:22px;border-radius:6px;background:var(--s);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+th,td{text-align:start;vertical-align:top;padding:12px 14px;border-top:1px solid var(--line)}
+th{background:var(--cream);font-size:14px;border-top:0}
+td.t{white-space:nowrap;font-weight:800;color:var(--c2)}
+td.vo{font-weight:700}
+.sup{display:inline-block;background:var(--cream);border-radius:8px;padding:2px 8px;font-weight:700}
+.note{font-size:14px;color:var(--sub);margin-top:10px}
+.warn{background:light-dark(#fdf1e8,#3a2414);border-color:light-dark(#efc7a8,#6b3f22)}
+.ltr{direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Consolas,monospace;font-size:14px;background:var(--cream);padding:1px 6px;border-radius:5px}
+.scroll{overflow-x:auto}
+@media(max-width:700px){.strip{height:auto;flex-wrap:wrap}.beat{flex:1 1 30%!important;min-height:64px}.diff{grid-template-columns:1fr}.diff .us{border-inline-start:0}.diff .h.us{display:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;white-space:normal;color:var(--sub);font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+  <div class="kick">MOCA סלולר · בריף לסרטון אנימציה קומי · דצמבר 2026</div>
+  <h1>החשבון שלכם התנפח.</h1>
+  <p class="lead">סרטון אנימציה קומי של 30 שניות, וגם גרסאות של 15 ושל 6 שניות. החשבון החודשי הוא דמות: יצור נייר קטן וחמוד, שמתנפח לבריון עצלן ברגע שהמבצע נגמר. MOCA מצלמים אותו, והוא חוזר למידות.</p>
+  <div class="tag">החשבון גבוה מדי?<small>לחצו לבדיקה ←</small></div>
+  <div class="tl">
+    <div class="tl-h"><span>0:00</span><span>מבנה הסרטון הראשי, 30 שניות</span><span>0:30</span></div>
+    <div class="strip" id="strip"></div>
+  </div>
+  <nav class="nav">
+    <a href="#brief">הבריף</a><a href="#diff">השוני מהשוק</a><a href="#script">התסריט, 30 שניות</a><a href="#cuts">15 ו-6 שניות</a><a href="#prod">הפקה</a><a href="#open">לפני הפקה</a>
+  </nav>
+</div>
+</header>
+
+<section class="band" id="brief">
+<div class="wrap">
+  <h2>הבריף</h2>
+  <p class="sec-sub">כל יכולת שמופיעה כאן קיימת היום באתר. בסרטון אין לטעון שום דבר שלא מופיע ברשימה.</p>
+  <div class="grid">
+    <div class="card">
+      <h3>המוצר</h3>
+      אתר חינמי להשוואת חבילות סלולר בישראל, בלי הרשמה.
+      <ul>
+        <li><b>בדיקת חשבון:</b> מצלמים את החשבון החודשי (עד 4 תמונות) או מעלים PDF. המערכת קוראת אותו ומחזירה לכל קו לאן <b>אפשר</b> לעבור ולאן <b>מומלץ</b>. אפשר גם להקליד את הפרטים ידנית.</li>
+        <li><b>השוואה:</b> כל 10 המפעילים, עם מחירים שנאספים מאתרי המפעילים פעמיים ביום.</li>
+        <li><b>בדיקת כיסוי</b> לפי כתובת, <b>חבילות לחו"ל</b> ו<b>שירותים נוספים</b>.</li>
+        <li><b>תזכורות</b> במייל או בוואטסאפ: כשמפעיל אחר מציע יותר בפחות, וכמה ימים לפני שהמבצע נגמר.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>מה בדיקת החשבון לוקחת בחשבון</h3>
+      <ul>
+        <li>עלות <b>שנה ראשונה</b> בשני הצדדים, לא מחיר המבצע של החודש הראשון</li>
+        <li>הנחה שעומדת להיגמר, ומתי</li>
+        <li>כמה גולשים בפועל, ולא רק כמה כוללת החבילה</li>
+        <li>תשלומי מכשיר שימשיכו גם אחרי מעבר</li>
+        <li>תוספות בתשלום וחיובי נדידה</li>
+        <li>כשהחיסכון דומה, היא מעדיפה מפעיל שפועל על אותה רשת, כדי שהכיסוי לא ישתנה. כשאין מה לחסוך, היא ממליצה להישאר</li>
+      </ul>
+      <p class="note">פרטיות: שם, טלפון, תעודת זהות ומספר חשבון לא נקראים ולא נשמרים, וגם הקובץ עצמו לא נשמר.</p>
+    </div>
+    <div class="card">
+      <h3>קהל יעד</h3>
+      ישראלים בני 25 עד 55 שמשלמים בעצמם על הסלולר, בעיקר משקי בית עם כמה קווים, ומי שהמבצע שלו עומד להיגמר או כבר נגמר.
+      <h3>התובנה</h3>
+      אף אחד לא קורא את החשבון. המחיר עולה בשקט כשתקופת המבצע נגמרת, ולבדוק אם יש משהו זול יותר מרגיש כמו עבודה: טבלאות, אותיות קטנות ושיחות ממוקדנים.
+    </div>
+    <div class="card">
+      <h3>המסר המרכזי</h3>
+      <p class="msg">החשבון גבוה מדי? מצלמים אותו, ותוך דקה יודעים לאן כדאי לעבור.</p>
+      <h3>טון: קומי</h3>
+      הקריין הוא פרודיה על קריין של סרט טבע, רציני ומלא כבוד, שמתאר את החשבון כמו חיית בר. ההומור עולה מהמצבים שכל ישראלי מכיר: המבצע שנגמר, תוספות שאף אחד לא ביקש, ונציג שמתקשר באמצע ארוחת הערב. צוחקים על החשבון ועל המצב, לא על הצופה ולא על מפעיל מסוים. פונים ברבים ובלשון שמתאימה לכולם (מצלמים, בודקים, לחצו).
+      <h3>הדמויות</h3>
+      <b>החשבון:</b> דף נייר עם עיניים גדולות ומחיר על הבטן. בהתחלה קטן ומתוק, ואחרי המבצע שרירי, שמן ושחצן. <b>החברים שלו:</b> שלושה יצורים קטנים ומעצבנים, "דמי שירות", "תוספת" ו"ביטוח מכשיר". <b>הדמות האנושית:</b> בן או בת 30 פלוס, עייפים ומתוקים, בלי מילה אחת בסרטון. הם רק מגיבים בפרצוף.
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="diff" style="padding-top:0">
+<div class="wrap">
+  <h2>השוני מהשוק</h2>
+  <p class="sec-sub">בסרטון לא מזכירים מתחרים בשמם ולא מראים לוגו של אף מפעיל. ההשוואה כאן היא לטובת הסטודיו בלבד.</p>
+  <div class="diff">
+    <div class="h">מה מקובל היום</div><div class="h us">מה MOCA עושה</div>
+    <div>משאירים טלפון בטופס ומחכים לשיחה מנציג</div><div class="us">רואים את התשובה מיד, בלי להשאיר טלפון ובלי נציגים</div>
+    <div>טבלת מחירים כללית, וכל אחד מחשב לבד מה מתאים לו</div><div class="us">ההמלצה מחושבת לפי החשבון האמיתי: הצריכה, ההנחות והמכשיר</div>
+    <div>מחיר המבצע בכותרת, והמחיר האמיתי באותיות הקטנות</div><div class="us">משווים עלות של שנה שלמה, כולל מה שקורה כשההנחה נגמרת</div>
+    <div>המלצה אחת, והיא תמיד "לעבור"</div><div class="us">שתי תשובות: לאן אפשר ולאן מומלץ, וגם "להישאר" כשזה הכי משתלם</div>
+    <div>רק חלק מהמפעילים, ומחירים שמתיישנים</div><div class="us">כל 10 המפעילים, כולל הקטנים, ומחירים שמתעדכנים פעמיים ביום</div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="script" style="padding-top:0">
+<div class="wrap">
+  <h2>התסריט: 30 שניות</h2>
+  <p class="sec-sub">סלון ומטבח ישראליים בערב. הקריין מדבר בטון של סרט טבע. המספרים שמופיעים על המסך הם להמחשה בלבד ולא מבטיחים חיסכון מסוים.</p>
+  <table class="stack">
+    <thead><tr><th>זמן</th><th>מה רואים</th><th>קריין</th><th>כיתוב על המסך</th><th>סאונד</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="note">הקריינות מגיעה לכ-60 מילים, קצב נוח לקריין של סרט טבע, עם הפסקות קטנות לבדיחות. אם צריך לקצר, מוותרים קודם על סצנת הנציגים (0:11-0:15). את הבדיחה שלה אפשר להעביר לגרסה נפרדת.</p>
+</div>
+</section>
+
+<section class="band" id="cuts" style="padding-top:0">
+<div class="wrap">
+  <h2>גרסאות 15 ו-6 שניות</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>15 שניות (רילס, טיקטוק, סטורי)</h3>
+      <ul>
+        <li><b>0:00-0:04</b> החשבון הקטן מקבל קונפטי של "המבצע נגמר" ומתנפח לבריון. 49.90 הופך ל-89.90.</li>
+        <li><b>0:04-0:07</b> הוא שרוע על הספה, אוכל במבה, והחברים שלו נכנסים בלי לדפוק.</li>
+        <li><b>0:07-0:12</b> הדמות מכוונת אליו את הטלפון. הוא עושה פוזה, "צ'יז!", ואחרי הפלאש מתכווץ למידה הקטנה. נפתח כרטיס "מומלץ" עם תגית ירוקה.</li>
+        <li><b>0:12-0:15</b> מסך סיום.</li>
+      </ul>
+      <p><b>קריין (סרט טבע):</b> "זה החשבון שלכם, אחרי שהמבצע נגמר. מצלמים אותו ב-MOCA, ותוך דקה יודעים לאן כדאי לעבור. חינם. בלי נציגים."</p>
+    </div>
+    <div class="card">
+      <h3>6 שניות (באמפר לפני סרטון)</h3>
+      <ul>
+        <li><b>0:00-0:02</b> החשבון השרירי מנפח שרירים מול המצלמה. <span class="sup">החשבון גבוה מדי?</span></li>
+        <li><b>0:02-0:04</b> פלאש, "צ'יז!", והחשבון מתכווץ לגודל של סוכרייה.</li>
+        <li><b>0:04-0:06</b> לוגו וכתובת האתר. <span class="sup">צלמו אותו ב-MOCA.</span></li>
+      </ul>
+      <p><b>קריין:</b> "החשבון גבוה מדי? צלמו אותו ב-MOCA."</p>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="prod" style="padding-top:0">
+<div class="wrap">
+  <h2>הנחיות הפקה</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>סגנון ויזואלי</h3>
+אנימציית 2D שטוחה, צורות עגולות ורכות ותנועה של מצוירים: מתיחה ודחיסה, ותזמון קומי עם עצירות קצרות לפני כל פאנץ'. הבית ישראלי ויומיומי: מגנט חמסה על המקרר, ספה עם כרית "בית חם", שקית במבה וכוס קפה. הממשק שבתוך הטלפון מבוסס על המסך האמיתי של האתר, עם הכפתור הלבן שבתוך הכותרת החומה.
+      <div class="sw">
+        <i style="--s:#5c3317">חום מוקה #5c3317</i><i style="--s:#f5ede0">קרם #f5ede0</i><i style="--s:#c9622f">כתום #c9622f</i><i style="--s:#4a7c3f">ירוק חיסכון #4a7c3f</i>
+      </div>
+      <p class="note">פונט: Assistant, משקלים 700-800 בכותרות. סמל המותג: הברק של MOCA.</p>
+    </div>
+    <div class="card">
+      <h3>פורמטים וסאונד</h3>
+      <ul>
+        <li>9:16 לטיקטוק, לרילס ולסטורי. 1:1 לפיד. 16:9 ליוטיוב.</li>
+        <li>בגרסת 9:16 כל הטקסט נשאר במרכז המסך: הממשק של טיקטוק מסתיר את השוליים, את הצד ואת התחתית.</li>
+        <li>כתוביות צרובות בכל הגרסאות, כי רוב הצפייה היא בלי סאונד.</li>
+        <li>קריין עמוק ורציני בסגנון סרט טבע, שלא צוחק אף פעם. ההומור עובד דווקא כי הוא רציני. המוזיקה מתחילה בתזמורת דרמטית של סרט טבע וחותכת למשהו קליל ברגע הצילום. אפקטים: קונפטי ו"פוף" של התנפחות, קראנץ' של במבה, טלפונים מצלצלים, פלאש של מצלמה, "פססס" של בלון שמתרוקן, וצלצול מטבעות על החיסכון.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>חובה במסך הסיום</h3>
+      <ul>
+        <li>לוגו MOCA וכתובת האתר</li>
+        <li>"חינם. בלי הרשמה."</li>
+        <li>הבהרה קטנה: "החיסכון משתנה לפי החשבון. המחירים מאתרי המפעילים."</li>
+      </ul>
+      <h3>אסור</h3>
+      <ul>
+        <li>לוגו של מפעיל, או שם של מתחרה</li>
+        <li>סכום חיסכון מסוים כהבטחה, או "הכי זול בישראל"</li>
+        <li>כל טענה שלא מופיעה בבריף</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="open" style="padding-top:0">
+<div class="wrap">
+  <h2>לפני שמתחילים להפיק</h2>
+  <div class="card warn">
+    <ul>
+      <li><b>כתובת למסך הסיום.</b> כרגע האתר נמצא רק בכתובת הארוכה של Netlify, וכתובת כזאת אי אפשר לזכור מסרטון. צריך להחליט על כתובת קצרה לפני שסוגרים את מסך הסיום. הכתובת הנוכחית: <span class="ltr">lucent-kulfi-f037ad.netlify.app/mobile-deals</span></li>
+      <li><b>חשיפה פומבית.</b> mocaintel.com הושבת ביולי 2026 לבקשת המעסיק. קמפיין פרסום ממומן חושף את המותג הרבה יותר מעמוד שמחכה לגוגל, אז כדאי לוודא שאין עם זה בעיה לפני שעולים.</li>
+      <li><b>יעד הלחיצה.</b> מומלץ שהמודעה תוביל ישר לבדיקת החשבון (<span class="ltr">?tab=bill</span>), עם תיוג utm_source ו-utm_campaign כדי שיהיה אפשר למדוד את הקמפיין.</li>
+    </ul>
+  </div>
+</div>
+</section>
+
+<script>
+{
+const beats=[
+  {s:0,e:3,n:'גור חשבון',d:'קטן וחמוד'},
+  {s:3,e:7,n:'המבצע נגמר',d:'ההתנפחות'},
+  {s:7,e:11,n:'הספה',d:'במבה וחברים'},
+  {s:11,e:15,n:'הנציגים',d:'הטלפון לא מפסיק'},
+  {s:15,e:20,n:'צ\'יז!',d:'מצלמים וסורקים',k:1},
+  {s:20,e:25,n:'מתכווץ',d:'אפשר / מומלץ',k:1},
+  {s:25,e:30,n:'מסך סיום',d:'עושים דיאטה',x:1}
+];
+document.getElementById('strip').innerHTML=beats.map(b=>`<div class="beat${b.k?' k':''}${b.x?' e':''}" style="flex:${b.e-b.s} 1 0"><b>${b.n}</b><span>0:${String(b.s).padStart(2,'0')} · ${b.d}</span></div>`).join('');
+
+const rows=[
+  ['0:00-0:03','שולחן בסלון, באור רך של בוקר. חשבון סלולר קטן, דף נייר עם עיניים גדולות ו-49.90 על הבטן, מנמנם בתוך כוס קפה ריקה ומנופף לשלום.','"זהו חשבון סלולר צעיר. בשנתו הראשונה הוא שקט, חמוד, וכמעט לא אוכל."','49.90','תזמורת דרמטית של סרט טבע, וציוץ ציפורים'],
+  ['0:03-0:07','לוח שנה מתעלף ותולש 12 דפים. קונפטי נופל, ושלט קטן: "המבצע נגמר". החשבון מתנפח בשלוש קפיצות: צוואר עבה, שרירים, משקפי שמש. על הבטן 89.90.','"אבל אחרי שנה, המבצע נגמר. ואז... הוא גדל."','המבצע נגמר. החשבון לא.','"פוף, פוף, פוף" של התנפחות'],
+  ['0:07-0:11','החשבון שרוע על הספה עם שלט ושקית במבה. הדלת נפתחת, ושלושה יצורים קטנים נכנסים עם מזוודות: "דמי שירות", "תוספת", "ביטוח מכשיר". הדמות האנושית מסתכלת עליהם בייאוש.','"החשבון הבוגר אוהב להביא חברים."','','קראנץ\' של במבה ודלת חורקת'],
+  ['0:11-0:15','הדמות ממלאת באינטרנט טופס "השוו מחירים". תוך שנייה הטלפון מתפוצץ מבועות: "היי! רק דקה מזמנך!", "מדברים ממוקד המבצעים!". הדמות מתחבאת מתחת לשולחן, והחשבון צוחק עליה מהספה.','"וניסיון לברוח? הלהקה מגיבה מהר."','','שלושה טלפונים מצלצלים במקביל'],
+  ['0:15-0:20','הדמות מגיחה עם הטלפון. על המסך: "החשבון גבוה מדי? לחצו לבדיקה". היא מכוונת את המצלמה. החשבון, שחצן, עושה פוזה: "צ\'יז!". פלאש, וברק כתום של MOCA סורק אותו. על הגוף שלו קופצות תגיות: "גולש רק 500GB", "ההנחה נגמרה", "תשלום מכשיר".','"אבל יש דרך. ב-MOCA מצלמים את החשבון, והמערכת קוראת אותו. כולל האותיות הקטנות."','החשבון גבוה מדי? לחצו לבדיקה','פלאש, והמוזיקה חותכת לקלילה'],
+  ['0:20-0:25','החשבון מתרוקן כמו בלון ומסתובב באוויר, עד שהוא נוחת קטן ונבוך. מעליו נפתחים כרטיסים: "אפשר לעבור" וכרטיס "מומלץ" מודגש, עם תגית ירוקה "חיסכון בשנה". החברים הקטנים בורחים מהדלת. החשבון, בקול דקיק: "אפשר לפחות להישאר בקבוצה בוואטסאפ?"','"ומקבלים תשובה: לאן אפשר לעבור, ולאן כדאי. לפי שנה שלמה, לא לפי מחיר המבצע."','אפשר · מומלץ','"פססס" של בלון, וצלצול מטבעות'],
+  ['0:25-0:30','מסך סיום על רקע חום: הברק של MOCA, הכפתור הלבן וכתובת האתר. בפינה החשבון הקטן עושה מתיחות עם משקולת זעירה.','"MOCA. כל עשרת המפעילים, בלי נציגים. עושים לחשבון דיאטה."','חינם. בלי הרשמה. · החיסכון משתנה לפי החשבון. המחירים מאתרי המפעילים.','אקורד סיום, ו"פינג" קטן']
+];
+document.getElementById('rows').innerHTML=rows.map(r=>`<tr><td class="t">${r[0]}</td><td>${r[1]}</td><td class="vo">${r[2]}</td><td>${r[3]?`<span class="sup">${r[3]}</span>`:''}</td><td>${r[4]}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
