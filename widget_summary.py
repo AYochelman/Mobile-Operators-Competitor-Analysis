@@ -9,15 +9,20 @@ comes from ONE request, `GET /api/widget-summary`, instead of one per feed:
   campaign switches. Global eSIM is left out on purpose (hundreds of moves a
   day would bury the rest). Repeats and launch+removal flaps are netted out
   the same way the /setup alerts do (`dashboard_setup._net_changes`).
+- `counts`: the full number of moves in the last WINDOW_DAYS days and per week
+  for the last WEEKS weeks (oldest first), counted before `items` is capped, so
+  the widget's "30 days" number and its 8-week bars are not limited to the rows
+  it keeps.
 - `cheapest`: the cheapest plan now in a few fixed buckets, from the same
   normalized feed /mobile-deals uses, for the widget's quiet days.
 
 Pure: the route in app.py reads the tables and passes rows in.
 """
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 WINDOW_DAYS = 30
-CAMPAIGN_DAYS = 14
+WEEKS = 8
+FETCH_DAYS = WEEKS * 7      # what the route reads, for the weekly counts
 MAX_ITEMS = 120
 CATEGORIES = ("domestic", "abroad", "resellers", "content")
 
@@ -113,13 +118,42 @@ def cheapest(plans, carriers):
     return out
 
 
+def _day(at):
+    try:
+        return date.fromisoformat(str(at)[:10])
+    except ValueError:
+        return None
+
+
+def counts(items, today):
+    """{"days": moves in the last WINDOW_DAYS days (today included),
+    "weeks": WEEKS counts, oldest first, each a 7-day stretch ending today}."""
+    weeks, days = [0] * WEEKS, 0
+    for i in items:
+        d = _day(i["at"])
+        if d is None or d > today:
+            continue
+        back = (today - d).days
+        if back < WINDOW_DAYS:
+            days += 1
+        if back // 7 < WEEKS:
+            weeks[WEEKS - 1 - back // 7] += 1
+    return {"days": days, "weeks": weeks}
+
+
 def build(changes, campaigns, plans, carriers, sources, reseller_names=None, now=None):
-    """`carriers` = the carrier ids to show (the route leaves out a workspace's
-    hidden self-carrier here, so the cheapest buckets fall to the next carrier)."""
-    items = [i for i in change_items(changes, reseller_names) + campaign_items(campaigns, sources)
+    """`changes` / `campaigns` cover FETCH_DAYS days (for the weekly counts);
+    `items` keeps the last WINDOW_DAYS of them. `carriers` = the carrier ids to
+    show (the route leaves out a workspace's hidden self-carrier here, so the
+    cheapest buckets fall to the next carrier)."""
+    now = now or datetime.now()
+    every = [i for i in change_items(changes, reseller_names) + campaign_items(campaigns, sources)
              if i["c"] in carriers]
-    items.sort(key=lambda i: i["at"], reverse=True)
-    return {"generated_at": (now or datetime.now()).isoformat(timespec="seconds"),
+    every.sort(key=lambda i: i["at"], reverse=True)
+    since = (now - timedelta(days=WINDOW_DAYS)).isoformat()
+    items = [i for i in every if i["at"] >= since]
+    return {"generated_at": now.isoformat(timespec="seconds"),
             "window_days": WINDOW_DAYS, "items": items[:MAX_ITEMS],
+            "counts": counts(every, now.date()),
             "cheapest": cheapest(plans, carriers)}
 
