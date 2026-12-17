@@ -968,6 +968,13 @@
 "endpoint": "engagement.api_remove_from_watchlist"
 },
 {
+"rule": "/api/widget-summary",
+"methods": [
+"GET"
+],
+"endpoint": "api_widget_summary"
+},
+{
 "rule": "/api/workspace/branding",
 "methods": [
 "PATCH"

@@ -1110,6 +1110,29 @@ def api_changes():
     return _public_cache(jsonify(_filter_hidden_carrier(changes)), 600)
 
 
+@app.route("/api/widget-summary")
+@limiter.limit("60 per minute")
+def api_widget_summary():
+    """Everything the iPhone widget shows, in ONE request (widget_summary.py):
+    the moves of the last 30 days across domestic / roaming / resellers /
+    content plus the banner campaign switches, and the cheapest plan now per
+    bucket. One request an hour per widget, to spare the ngrok quota."""
+    import banner_vision
+    import widget_summary as ws
+    from db import get_changes_since
+    from notifier import RESELLER_NAMES
+    db_path = _db_path()
+    hidden = _hidden_carrier_for_request()
+    carriers = {c for c in _MOBILE_CARRIERS if c != hidden}
+    since = (datetime.now() - timedelta(days=ws.WINDOW_DAYS)).isoformat()
+    changes = get_changes_since(since, categories=ws.CATEGORIES, db_path=db_path)
+    sources = {s["key"]: s for s in banner_vision_sources("domestic")}
+    campaigns = banner_vision.recent_changes(ws.CAMPAIGN_DAYS, db_path)
+    feed = _cached_plans('mobile_compare', lambda: _assemble_mobile_plans(db_path))
+    payload = ws.build(changes, campaigns, feed["plans"], carriers, sources, RESELLER_NAMES)
+    return _public_cache(jsonify(payload), 600)
+
+
 @app.route("/api/abroad-plans")
 @limiter.limit("60 per minute")
 def api_abroad_plans():
