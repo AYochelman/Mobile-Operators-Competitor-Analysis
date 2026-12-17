@@ -81,3 +81,28 @@ def test_build_leaves_out_a_hidden_carrier_everywhere():
     out = ws.build(changes, [], plans, CARRIERS - {"partner"}, {})
     assert [i["c"] for i in out["items"]] == ["cellcom"]
     assert [c["c"] for c in out["cheapest"]] == ["cellcom"]
+
+
+def test_counts_cover_30_days_and_8_weeks_before_the_cap():
+    from datetime import datetime
+    now = datetime(2026, 12, 17, 12, 0)
+    changes = [ch("domestic", "partner", f"P{n}", "new_plan", None, "30", at=at)
+               for n, at in enumerate(["2026-12-17T08:00:00", "2026-12-11T08:00:00", "2026-12-10T08:00:00",
+                                       "2026-11-18T08:00:00", "2026-11-17T08:00:00", "2026-10-23T08:00:00",
+                                       "2026-10-22T08:00:00"])]
+    out = ws.build(changes, [], [], CARRIERS, {}, now=now)
+    # Days back: 0 and 6 -> this week; 7 -> the week before; 29 and 30 -> 4 weeks back;
+    # 55 -> 7 weeks back (the oldest bar); 56 -> outside the 8 weeks.
+    assert out["counts"]["weeks"] == [1, 0, 0, 2, 0, 0, 1, 2]
+    # 30 days back from 12-17 reaches 11-18 (29 days back); 11-17 is 30 days back.
+    assert out["counts"]["days"] == 4
+    assert [i["p"] for i in out["items"]] == ["P0", "P1", "P2", "P3"]
+
+
+def test_counts_include_campaigns():
+    from datetime import datetime
+    sources = {"partner": {"carrier": "partner", "kind": "home"}}
+    rows = [{"banner_key": "partner", "carrier": "partner", "headline": "x", "confidence": "high",
+             "first_seen_at": "2026-12-16T07:54:00"}]
+    out = ws.build([], rows, [], CARRIERS, sources, now=datetime(2026, 12, 17, 12, 0))
+    assert out["counts"] == {"days": 1, "weeks": [0, 0, 0, 0, 0, 0, 0, 1]}
