@@ -172,14 +172,14 @@ export default function ChatPanel() {
       {/* FAB button */}
       <button
         onClick={() => setOpen(!open)}
-        className="fixed bottom-16 md:bottom-5 left-5 z-50 px-4 h-10 rounded-full bg-moca-bolt text-white shadow-lg hover:bg-moca-dark transition-all flex items-center justify-center text-xs font-semibold tracking-wide"
+        className="fixed bottom-[calc(4rem_+_var(--safe-b))] md:bottom-[calc(1.25rem_+_var(--safe-b))] left-[calc(1.25rem_+_var(--safe-l))] z-50 px-4 h-10 rounded-full bg-moca-bolt text-white shadow-lg hover:bg-moca-dark transition-all flex items-center justify-center text-xs font-semibold tracking-wide"
       >
         {open ? '✕' : 'Ask AI'}
       </button>
 
       {/* Chat panel */}
       {open && (
-        <div className="fixed bottom-[7.5rem] md:bottom-20 left-5 z-50 w-[340px] max-w-[calc(100vw-40px)] bg-white rounded-xl shadow-2xl border border-moca-border flex flex-col overflow-hidden animate-fade-in-up" style={{ maxHeight: '60vh' }}>
+        <div className="fixed bottom-[calc(7.5rem_+_var(--safe-b))] md:bottom-[calc(5rem_+_var(--safe-b))] left-[calc(1.25rem_+_var(--safe-l))] z-50 w-[340px] max-w-[calc(100vw-40px)] bg-white rounded-xl shadow-2xl border border-moca-border flex flex-col overflow-hidden animate-fade-in-up" style={{ maxHeight: 'calc(var(--app-vh) * 0.6)' }}>
           {/* Header */}
           <div className="bg-moca-bolt text-white px-4 py-3 flex items-center justify-between flex-shrink-0">
             <h3 className="text-sm font-bold">💬 {tt('צריך עזרה?', 'Need help?')}</h3>

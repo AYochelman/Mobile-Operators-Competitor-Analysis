@@ -11,7 +11,7 @@ export default function ScrapeToast() {
     `${Math.floor(secs / 60)}:${(secs % 60).toString().padStart(2, '0')}`
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2">
+    <div className="fixed bottom-[calc(1.5rem_+_var(--safe-b))] left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2">
       {scraping && (
         <div className="pointer-events-auto flex items-center gap-3 bg-moca-espresso text-white px-5 py-3 rounded-full shadow-lg text-sm font-medium">
           <svg className="animate-spin shrink-0" width="15" height="15" viewBox="0 0 24 24" fill="none"

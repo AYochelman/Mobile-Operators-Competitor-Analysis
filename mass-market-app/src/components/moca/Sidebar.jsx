@@ -147,6 +147,7 @@ function NavItem({ to, icon, label, badge, badgeColor, end, onClick, isActive, o
   // null, we render a button.
   const inner = (active) => (
     <span
+      className="mc-navitem"
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -435,6 +436,10 @@ export default function Sidebar({ className = '', mobile = false, open = false, 
             animation: 'drawerSlideIn 250ms var(--ease-out)',
             display: 'flex',
             flexDirection: 'column',
+            // Clear of the status bar / home indicator / landscape notch
+            paddingTop: 'var(--safe-t)',
+            paddingBottom: 'var(--safe-b)',
+            paddingInlineStart: dir === 'rtl' ? 'var(--safe-r)' : 'var(--safe-l)',
           }}
         >
           {body}
@@ -452,7 +457,10 @@ export default function Sidebar({ className = '', mobile = false, open = false, 
         position: 'sticky',
         top: 0,
         alignSelf: 'flex-start',
-        height: '100vh',
+        // --app-vh = 100dvh where supported: 100vh is taller than the visible
+        // area on mobile browsers (foldables / tablets get this sidebar too),
+        // which cut off the bottom of the nav. Equal to 100vh on desktop.
+        height: 'var(--app-vh)',
         width: 240,
         flexShrink: 0,
         background: 'var(--color-moca-cream)',

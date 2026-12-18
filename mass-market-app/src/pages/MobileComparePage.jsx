@@ -562,6 +562,8 @@ const CSS = `
 #mobile-app .modal-ov{position:fixed;inset:0;background:rgba(40,25,10,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center;animation:mfade .2s ease}
 @media(min-width:560px){#mobile-app .modal-ov{align-items:center}}
 #mobile-app .modal{background:var(--card);border-radius:22px 22px 0 0;width:100%;max-width:560px;max-height:86dvh;overflow-y:auto;padding:20px;position:relative;animation:mup .25s ease}
+#mobile-app .modal{padding-bottom:calc(20px + env(safe-area-inset-bottom, 0px))}
+@media (vertical-viewport-segments: 2){#mobile-app .modal{max-height:calc(100dvh - env(viewport-segment-top 0 1) - 8px)}}
 @media(min-width:560px){#mobile-app .modal{border-radius:22px}}
 @keyframes mup{from{transform:translateY(24px);opacity:0}}
 @keyframes mfade{from{opacity:0}}

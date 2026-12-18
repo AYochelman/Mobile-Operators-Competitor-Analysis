@@ -1476,7 +1476,11 @@ export default function DashboardPage() {
           return (
             <div key={svc} className="mb-8">
               <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">{svc}</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+              {/* Columns follow the width of <main> (an @container in Layout),
+                  not the screen: next to the 240px sidebar a foldable opened
+                  in landscape (~890px) leaves ~650px, where 4 columns were
+                  ~140px each. Same columns as before from 1024px screens up. */}
+              <div className="grid grid-cols-2 @xl:grid-cols-3 @3xl:grid-cols-4 gap-4">
                 {svcPlans.map((plan, i) => {
                   const key = `${plan.service}|${plan.carrier}`
                   return (
@@ -1620,7 +1624,7 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-[9998] animate-fade-in" onClick={() => setShowCompareDrawer(false)}>
           <div className="fixed inset-0 bg-black/40" />
           <div
-            className="fixed inset-x-0 bottom-0 bg-white rounded-t-2xl shadow-2xl max-h-[85vh] overflow-y-auto"
+            className="fixed inset-x-0 bottom-0 bg-white rounded-t-2xl shadow-2xl max-h-[85dvh] overflow-y-auto safe-pb"
             onClick={e => e.stopPropagation()}
           >
             <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between" dir="rtl">

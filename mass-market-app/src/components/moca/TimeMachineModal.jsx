@@ -184,8 +184,10 @@ export default function TimeMachineModal({ open, onClose }) {
         backdropFilter: 'blur(3px)',
         WebkitBackdropFilter: 'blur(3px)',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        // --fold-align / --fold-justify: one half of a half-folded foldable
+        // (index.css); plain center everywhere else
+        alignItems: 'var(--fold-align)',
+        justifyContent: 'var(--fold-justify)',
         padding: 20,
         animation: 'fadeIn 200ms var(--ease-out)',
       }}
@@ -197,8 +199,8 @@ export default function TimeMachineModal({ open, onClose }) {
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 880,
-          maxHeight: '92vh',
+          maxWidth: 'min(880px, var(--fold-max-w))',
+          maxHeight: 'min(calc(var(--app-vh) * 0.92), var(--fold-max-h))',
           background: 'var(--color-moca-bg)',
           borderRadius: 16,
           boxShadow: 'var(--sh-modal)',
