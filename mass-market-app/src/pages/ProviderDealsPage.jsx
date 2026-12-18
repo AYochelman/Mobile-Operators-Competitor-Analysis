@@ -351,7 +351,7 @@ export default function ProviderDealsPage() {
           onClick={() => setOpen(null)}
         >
           <div
-            className="bg-white rounded-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto"
+            className="bg-white rounded-2xl w-full max-w-lg max-h-[85dvh] overflow-y-auto"
             style={{ boxShadow: 'var(--sh-modal)' }}
             onClick={e => e.stopPropagation()}
           >

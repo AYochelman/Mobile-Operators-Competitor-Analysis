@@ -584,7 +584,7 @@ export default function UserActivityPage() {
           onClick={() => setOpenEmail(null)}
         >
           <div
-            className="bg-white rounded-2xl w-full max-w-lg max-h-[80vh] overflow-hidden flex flex-col"
+            className="bg-white rounded-2xl w-full max-w-lg max-h-[80dvh] overflow-hidden flex flex-col"
             style={{ boxShadow: 'var(--sh-modal)' }}
             onClick={(e) => e.stopPropagation()}
           >

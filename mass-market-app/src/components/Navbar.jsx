@@ -251,8 +251,8 @@ export default function Navbar({ onMobileMenuOpen }) {
   return (
     <>
       {/* Mobile top header — replaced on desktop by <Topbar> in Layout */}
-      <header className="md:hidden bg-white/80 backdrop-blur-md border-b border-gray-200/60 sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-4 h-12 flex items-center justify-between">
+      <header className="md:hidden bg-white/80 backdrop-blur-md border-b border-gray-200/60 sticky top-0 z-40 pt-[var(--safe-t)]">
+        <div className="max-w-6xl mx-auto px-4 h-12 phone-short:h-11 flex items-center justify-between">
           <NavLink to="/" className="flex items-center">
             <Logo size="md" showSubtext={false} appTitle={appTitle} logoUrl={logoUrl} />
           </NavLink>
@@ -306,8 +306,11 @@ export default function Navbar({ onMobileMenuOpen }) {
       </header>
 
       {/* Mobile bottom-bar — mirrors desktop's 4 dropdown groups */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 backdrop-blur-md border-t border-moca-border/60">
-        <div className="flex items-center justify-around h-14">
+      {/* safe-pb / safe-x: above the home indicator and clear of a landscape
+          notch. phone-short: a little lower on short screens (foldable cover
+          screens, iPhone SE / mini), where every pixel of height counts. */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 backdrop-blur-md border-t border-moca-border/60 safe-pb safe-x">
+        <div className="flex items-center justify-around h-14 phone-short:h-12">
           {groups.map(g => {
             const active = isGroupActive(g)
             return (

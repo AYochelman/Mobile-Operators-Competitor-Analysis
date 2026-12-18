@@ -240,7 +240,7 @@ export default function GlobalSearch() {
           </div>
 
           {/* Results */}
-          <div className="max-h-[60vh] overflow-y-auto">
+          <div className="max-h-[60dvh] overflow-y-auto">
             {loading && !loaded && (
               <div className="px-4 py-8 text-center text-sm text-gray-400">{tt('טוען אינדקס…', 'Loading index…')}</div>
             )}

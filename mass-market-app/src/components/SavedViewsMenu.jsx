@@ -147,7 +147,7 @@ export default function SavedViewsMenu({ tab, filters, onApply }) {
                   >{v.name}</button>
                   <button
                     onClick={() => remove(v.id)}
-                    className="text-gray-300 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="text-gray-300 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 touch:opacity-100 focus-visible:opacity-100 transition-opacity"
                     title={tt('מחק', 'Delete')}
                   >✕</button>
                 </div>

@@ -20,7 +20,8 @@ export default function Layout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   return (
-    <div className="min-h-screen flex flex-col bg-moca-bg">
+    // safe-x: clear of the notch / Dynamic Island in landscape (0 on desktop)
+    <div className="min-h-screen flex flex-col bg-moca-bg safe-x">
       {/* Role could not be verified (Flask/tunnel down) — explains missing menus
           instead of letting the fallback role look like a permissions change */}
       <AuthDegradedBanner />
@@ -44,7 +45,11 @@ export default function Layout() {
           {/* Desktop topbar */}
           <Topbar onTimeMachine={() => setTmOpen(true)} />
 
-          <main className="flex-1 overflow-y-auto pb-28 md:pb-0">
+          {/* @container: card grids size themselves by the width left
+              next to the 240px sidebar, not by the screen width (a foldable
+              opened in landscape is ~890px wide but leaves ~650px here).
+              Bottom padding adds the home-indicator inset (0 on desktop). */}
+          <main className="@container flex-1 overflow-y-auto pb-[calc(7rem_+_var(--safe-b))] md:pb-[var(--safe-b)]">
             {/* ErrorBoundary keyed on pathname: if a route crashes, navigating
                 to a different one auto-resets the boundary instead of
                 requiring "נסה שוב". The shell (sidebar + topbar) stays mounted. */}

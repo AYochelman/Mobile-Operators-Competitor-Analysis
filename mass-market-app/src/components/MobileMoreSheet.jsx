@@ -30,7 +30,7 @@ export default function MobileMoreSheet({ open, onClose, sections, title }) {
       <div
         role="dialog"
         aria-modal="true"
-        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white rounded-t-2xl shadow-2xl max-h-[80vh] overflow-y-auto"
+        className="md:hidden fixed bottom-0 inset-x-0 z-50 bg-white rounded-t-2xl shadow-2xl max-h-[80dvh] overflow-y-auto safe-pb"
       >
         <div className="sticky top-0 bg-white border-b border-moca-border/60 px-4 py-3 flex items-center justify-between">
           <span className="text-sm font-semibold text-moca-text">{sheetTitle}</span>

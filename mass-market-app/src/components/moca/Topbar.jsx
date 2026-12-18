@@ -51,6 +51,7 @@ function IconButton({ title, onClick, children }) {
       onClick={onClick}
       title={title}
       aria-label={title}
+      className="mc-touch-target"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -112,6 +113,7 @@ function ProfileMenu({ user, isAdmin, isSuperAdmin, signOut, workspace }) {
         title={user?.email || tt('פרופיל', 'Profile')}
         aria-haspopup="menu"
         aria-expanded={open}
+        className="mc-touch-target"
         style={{
           width: 34,
           height: 34,
@@ -311,6 +313,7 @@ export default function Topbar({ onTimeMachine }) {
           to="/alerts?tab=watchlist"
           title={tt('התראות מעקב', 'Watchlist alerts')}
           aria-label={tt('התראות מעקב', 'Watchlist alerts')}
+          className="mc-touch-target"
           style={{
             position: 'relative',
             display: 'inline-flex',
