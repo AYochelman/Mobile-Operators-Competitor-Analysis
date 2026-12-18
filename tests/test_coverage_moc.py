@@ -166,6 +166,30 @@ def test_api_measured_super_admin_only(moc_db, monkeypatch):
     assert c.get(url, headers={"Authorization": "Bearer x"}).status_code == 200
 
 
+def test_api_measured_by_address(moc_db, monkeypatch):
+    """/agent-desk sends the customer's address: geocoded like /coverage/check,
+    with the same errors."""
+    import app as core
+    monkeypatch.setattr(coverage, "DB_PATH", moc_db)
+    monkeypatch.setattr(coverage, "geocode", lambda q: (LAT, LON, "Dizengoff 50, Tel Aviv") if "50" in q else None)
+    c = core.app.test_client()
+    h = {"X-API-Key": core._get_api_key()}
+    r = c.get("/api/coverage/measured?address=Dizengoff 50", headers=h)
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["address"] == "Dizengoff 50, Tel Aviv"
+    assert body["networks"]["partner"]["speed"]["5G"]["download_mbps"] == 383.1
+    assert body["carriers"]["mobile019"]["host_network"] == "partner"
+    assert c.get("/api/coverage/measured?address=nowhere", headers=h).status_code == 404
+    assert c.get("/api/coverage/measured?address=" + "x" * 201, headers=h).status_code == 400
+    assert c.get("/api/coverage/measured?address=Dizengoff 50").status_code == 401
+
+    def down(q):
+        raise RuntimeError("nominatim 429")
+    monkeypatch.setattr(coverage, "geocode", down)
+    assert c.get("/api/coverage/measured?address=Dizengoff 50", headers=h).status_code == 503
+
+
 def test_api_measured_validation(tmp_path, monkeypatch):
     import app as core
     monkeypatch.setattr(coverage, "DB_PATH", str(tmp_path / "empty.db"))

@@ -100,7 +100,7 @@ export const api = {
   getBannerInsights: (scope = 'domestic') => fetchApi(`/api/banner-insights?scope=${encodeURIComponent(scope)}`),
   // Coverage by address (coverage.py): { address } or { lat, lon }, optional source.
   checkCoverage: (params) => fetchApi(`/api/coverage/check?${new URLSearchParams(params)}`),
-  // Measured speed / signal (MoC / Ookla map) - SUPER-ADMIN ONLY, { lat, lon }.
+  // Measured speed / signal (MoC / Ookla map) - SUPER-ADMIN ONLY, { lat, lon } or { address }.
   getMeasuredCoverage: (params) => fetchApi(`/api/coverage/measured?${new URLSearchParams(params)}`),
 
   // Scrape — admin only, triggers via JWT auth

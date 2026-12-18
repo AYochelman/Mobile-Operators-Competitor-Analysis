@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLanguage'
-import { useAgentDeskData, matchCompetitorPlans, planFitsClaim, counterOffers, talkingPoints, callScript, OBJECTIONS } from '../hooks/useAgentDeskData'
+import { useAgentDeskData, matchCompetitorPlans, planFitsClaim, counterOffers, talkingPoints, callScript, OBJECTIONS, measuredSpeedRows, speedVerdict } from '../hooks/useAgentDeskData'
+import { api } from '../lib/api'
 import { CarrierChip, PageHeader } from '../components/moca'
 import { getCarrierName } from '../components/moca/carrierMeta'
 import { DOMESTIC_LABELS } from '../data/carrierLabels'
@@ -24,6 +25,12 @@ import Spinner from '../components/ui/Spinner'
  *
  * "Our carrier" = a per-browser pick (localStorage), defaulting to the
  * workspace's mvno_carrier - same pattern as /cockpit.
+ *
+ * Super-admins also get "speed at the customer's address" (MeasuredSpeedCard):
+ * measured download per carrier from the MoC / Ookla map
+ * (GET /api/coverage/measured). No licence to show that data to customers'
+ * reps yet, so the card is never rendered - and never requested - for anyone
+ * else. The typed address is not stored.
  */
 
 const OURS_KEY = 'moca_agent_ours_carrier'
@@ -612,11 +619,116 @@ function ResellerRail({ data, onPick, tt }) {
   )
 }
 
+// ── measured speed at the customer's address (super-admin only) ─────────
+
+const SPEED_ERRORS = {
+  'address not found in Israel': ['הכתובת לא נמצאה. נסו לכתוב עיר ורחוב.', 'Address not found. Try city and street.'],
+  'geocoder unavailable': ['שירות איתור הכתובות לא זמין כרגע. נסו שוב בעוד דקה.', 'The address lookup is unavailable. Try again in a minute.'],
+  'no measured data imported yet': ['הנתונים הנמדדים עוד לא יובאו לשרת.', 'Measured data has not been imported on the server yet.'],
+  'address too long': ['הכתובת ארוכה מדי.', 'The address is too long.'],
+}
+
+function fmtRatio(r) {
+  return r >= 2 ? `×${(Math.round(r * 10) / 10).toLocaleString('en-US')}` : `+${Math.round((r - 1) * 100)}%`
+}
+
+function SpeedVerdict({ verdict, tt }) {
+  if (!verdict) return null
+  const mb = (n) => <Num>{`${n} Mbps`}</Num>
+  const body = {
+    same_network: <>{tt('שתי החברות על אותה רשת', 'Both ride the same network')} ({getCarrierName(verdict.host)}). {tt('אין הבדל נמדד במהירות.', 'No measured speed difference.')}</>,
+    faster: <>{tt('אצלנו מהיר יותר בכתובת הזו:', 'Faster with us at this address:')} {mb(verdict.ours)} {tt('מול', 'vs')} {mb(verdict.theirs)} <span className="ad-pill win"><Num>{fmtRatio(verdict.ratio)}</Num></span></>,
+    slower: <>{tt('אצלם מהיר יותר בכתובת הזו:', 'Faster with them at this address:')} {mb(verdict.theirs)} {tt('מול', 'vs')} {mb(verdict.ours)}. {tt('עדיף לא להתמקד במהירות בשיחה.', 'Better not to lead with speed on this call.')}</>,
+    similar: <>{tt('מהירות דומה בכתובת הזו:', 'Similar speed at this address:')} {mb(verdict.ours)} {tt('מול', 'vs')} {mb(verdict.theirs)}</>,
+    unknown: <>{tt('אין מספיק מדידות לאחת החברות בכתובת הזו.', 'Not enough measurements for one of the two here.')}</>,
+  }[verdict.kind]
+  return <div className="ad-answer" style={{ fontSize: 12.5, lineHeight: 1.6, marginBottom: 10 }}>{body}</div>
+}
+
+function MeasuredSpeedCard({ ours, theirs, tt }) {
+  const [address, setAddress] = useState('')
+  const [state, setState] = useState(null)   // { loading } | { result } | { error }
+  const rows = useMemo(() => measuredSpeedRows(state?.result, ours, theirs), [state, ours, theirs])
+  const verdict = useMemo(() => speedVerdict(rows), [rows])
+
+  const submit = (e) => {
+    e.preventDefault()
+    const q = address.trim()
+    if (!q) return
+    setState({ loading: true, q })
+    api.getMeasuredCoverage({ address: q })
+      .then((result) => setState((s) => (s?.q === q ? { result, q } : s)))
+      .catch((err) => setState((s) => (s?.q === q ? { error: err.message || 'failed', q } : s)))
+  }
+
+  const r = state?.result
+  const known = state?.error && SPEED_ERRORS[state.error]
+  return (
+    <Card
+      title={tt('מהירות בכתובת הלקוח', 'Speed at the customer\'s address')}
+      aside={<span className="ad-pill warn">{tt('פנימי · super-admin', 'Internal · super-admin')}</span>}
+    >
+      <form onSubmit={submit} style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+        <input
+          className="ad-input" style={{ flex: 1, minWidth: 0 }} value={address} onChange={(e) => setAddress(e.target.value)}
+          placeholder={tt('עיר ורחוב, למשל: דיזנגוף 50 תל אביב', 'City and street, e.g. Dizengoff 50 Tel Aviv')}
+          aria-label={tt('כתובת הלקוח', 'Customer address')} maxLength={200} autoComplete="off"
+        />
+        <button type="submit" className="ad-tab on" disabled={!address.trim() || state?.loading}>{tt('בדיקה', 'Check')}</button>
+      </form>
+      {state?.loading && <div role="status" style={{ padding: '10px 0', textAlign: 'center' }}><Spinner /></div>}
+      {state?.error && (
+        <Empty>{known ? tt(...known) : tt('הבדיקה נכשלה. נסו שוב.', 'The check failed. Try again.')}</Empty>
+      )}
+      {!state && (
+        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--color-moca-muted)' }}>
+          {tt('מהירות הורדה נמדדת לכל חברה, כדי לענות ללקוח שאומר שאצל המתחרה מהיר יותר.', 'Measured download speed per carrier, for a customer who says the competitor is faster.')}
+        </p>
+      )}
+      {r && (
+        <>
+          {r.address && <div style={{ fontSize: 11.5, color: 'var(--color-moca-sub)', marginBottom: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.address}>{r.address}</div>}
+          <SpeedVerdict verdict={verdict} tt={tt} />
+          <ul className="ad-feed" aria-label={tt('מהירות הורדה לפי חברה', 'Download speed by carrier')}>
+            {rows.map((row) => (
+              <li key={row.carrier} className={`ad-speed ${row.isOurs ? 'ours' : ''} ${row.isTheirs ? 'theirs' : ''}`}>
+                <CarrierChip id={row.carrier} size={18} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--color-moca-dark)' }}>
+                    {getCarrierName(row.carrier)}
+                    {row.isOurs && <span className="ad-speed-tag">{tt('אנחנו', 'Us')}</span>}
+                    {row.isTheirs && <span className="ad-speed-tag">{tt('המתחרה', 'Competitor')}</span>}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--color-moca-sub)' }}>
+                    {row.virtual && <>{tt('ברשת', 'on')} {getCarrierName(row.host)}</>}
+                    {row.virtual && row.dl5g != null && ' · '}
+                    {row.dl5g != null && <Num>{`5G ${row.dl5g}`}</Num>}
+                    {row.res != null && row.res < 8 && <> · {tt('אזור רחב', 'wide area')}</>}
+                  </div>
+                </div>
+                {row.measured
+                  ? <Num style={{ fontWeight: 800, color: 'var(--color-moca-dark)', fontSize: 13 }}>{`↓ ${row.dl}`}<span style={{ fontWeight: 600, fontSize: 11, color: 'var(--color-moca-sub)' }}> Mbps</span></Num>
+                  : <span className="ad-pill muted">{tt('אין מדידות', 'No data')}</span>}
+              </li>
+            ))}
+          </ul>
+          <p style={{ margin: '10px 0 0', fontSize: 11, lineHeight: 1.55, color: 'var(--color-moca-muted)' }}>
+            {tt('חציון בדיקות Speedtest מכל הדורות, מתוך מפת הקליטה של משרד התקשורת. בחברה שעובדת על רשת של חברה אחרת המספר הוא של לקוחות הרשת המארחת. "אזור רחב" = נמדד במשושה גדול סביב הכתובת.',
+              'Median Speedtest download, all generations, from the Ministry of Communications coverage map. A virtual carrier shows its host network\'s customers. "Wide area" = measured in a larger hexagon around the address.')}
+            {r.period?.[0] && r.period?.[1] ? ' ' + tt(`תקופה: ${r.period[0]} עד ${r.period[1]}.`, `Period: ${r.period[0]} to ${r.period[1]}.`) : ''}
+            {' '}{tt('פנימי: לנתונים אין רישיון שימוש.', 'Internal: no usage licence for this data.')}
+          </p>
+        </>
+      )}
+    </Card>
+  )
+}
+
 // ── page ─────────────────────────────────────────────────────────────────
 
 export default function AgentDeskPage() {
   const { tt, lang } = useLang()
-  const { workspace } = useAuth()
+  const { workspace, isSuperAdmin } = useAuth()
   const [override, setOverride] = useState(() => { try { return localStorage.getItem(OURS_KEY) } catch { return null } })
   const ours = (override ?? workspace?.mvno_carrier) || null
   const pickOurs = (id) => { setOverride(id); try { localStorage.setItem(OURS_KEY, id || '') } catch { /* private mode */ } }
@@ -669,6 +781,9 @@ export default function AgentDeskPage() {
                 </Card>
               </div>
               <aside className="ad-rail">
+                {isSuperAdmin && (
+                  <MeasuredSpeedCard ours={ours} theirs={target?.carrier || (claim.carrier && claim.carrier !== '__resellers' ? claim.carrier : null)} tt={tt} />
+                )}
                 <WeeklyRail data={data} tt={tt} />
                 <ResellerRail data={data} onPick={pickPlan} tt={tt} />
               </aside>
@@ -746,6 +861,11 @@ export default function AgentDeskPage() {
         .ad-feed li:first-child { border-top: none; }
         .ad-feed li.click { cursor: pointer; border-radius: 8px; }
         .ad-feed li.click:hover { background: var(--color-moca-mist); }
+        .ad-feed li.ad-speed { padding: 6px 6px; border-radius: 8px; }
+        .ad-feed li.ad-speed.ours { background: rgba(201, 98, 47, 0.07); }
+        .ad-feed li.ad-speed.theirs { box-shadow: inset 0 0 0 1px var(--color-moca-bolt); }
+        .ad-speed-tag { font-size: 10.5px; font-weight: 700; color: var(--color-moca-sub); background: var(--color-moca-cream); border-radius: 999px; padding: 1px 6px; margin-inline-start: 6px; }
+        .ad-tab:disabled { opacity: .55; cursor: default; }
         .ad-page :focus-visible { outline: 3px solid var(--color-moca-bolt); outline-offset: 2px; }
         @media (max-width: 700px) { .ad-page { padding: 12px 14px 32px; } .ad-bar { position: static; } }
       `}</style>

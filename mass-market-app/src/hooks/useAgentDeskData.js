@@ -426,6 +426,56 @@ export function callScript(ours, theirs, opts, tt) {
   return stages
 }
 
+// ── measured speed at the customer's address (super-admin only) ─────────
+
+/**
+ * Rows for the "speed at the customer's address" card, from a
+ * GET /api/coverage/measured answer. One row per retail carrier, its figures
+ * taken from the network it rides on (`host` - for 019, Golan, Rami Levy etc.
+ * that is the host operator's OWN customers' speed, the closest measure the
+ * map has; `virtual` says so). Order: ours, then the competitor the customer
+ * named, then the rest by measured download, unmeasured last.
+ *   dl / ul  - all-technologies median (Mbps), dl5g - 5G median or null
+ *   res      - hexagon resolution the download figure came from (8 = ~0.7 km²)
+ */
+export function measuredSpeedRows(result, ours, theirs) {
+  if (!result?.carriers || !result?.networks) return []
+  const rows = Object.entries(result.carriers).map(([carrier, c]) => {
+    const host = c.host_network
+    const net = host ? result.networks[host] : null
+    const all = net?.speed?.all || null
+    const g5 = net?.speed?.['5G'] || null
+    return {
+      carrier, host, virtual: !!host && host !== carrier,
+      measured: !!all?.download_mbps,
+      dl: all?.download_mbps ?? null, ul: all?.upload_mbps ?? null,
+      latency: all?.latency_ms ?? null, samples: all?.samples ?? null, res: all?.res ?? null,
+      dl5g: g5?.download_mbps ?? null,
+      isOurs: carrier === ours, isTheirs: !!theirs && carrier === theirs && carrier !== ours,
+    }
+  })
+  const rank = (r) => (r.isOurs ? 0 : r.isTheirs ? 1 : 2)
+  return rows.sort((a, b) => rank(a) - rank(b) || (b.dl ?? -1) - (a.dl ?? -1) || a.carrier.localeCompare(b.carrier))
+}
+
+/**
+ * One line the rep can say: our measured download vs the competitor's at this
+ * address. kind: same_network | faster | slower | similar | unknown.
+ * "Similar" inside ±15%: crowd medians from different hexagon sizes are not
+ * precise enough to claim a smaller edge.
+ */
+export function speedVerdict(rows) {
+  const a = rows.find((r) => r.isOurs)
+  const b = rows.find((r) => r.isTheirs)
+  if (!a || !b) return null
+  if (a.host && a.host === b.host) return { kind: 'same_network', host: a.host }
+  if (!a.measured || !b.measured) return { kind: 'unknown' }
+  const ratio = a.dl / b.dl
+  if (ratio >= 1.15) return { kind: 'faster', ratio, ours: a.dl, theirs: b.dl }
+  if (ratio <= 1 / 1.15) return { kind: 'slower', ratio, ours: a.dl, theirs: b.dl }
+  return { kind: 'similar', ratio, ours: a.dl, theirs: b.dl }
+}
+
 // ── the hook ─────────────────────────────────────────────────────────────
 
 function newestTs(list) {
