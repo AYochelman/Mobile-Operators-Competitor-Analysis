@@ -175,3 +175,13 @@ def test_renamed_plan_gets_terms_check(monkeypatch):
         [{"carrier": "partner", "plan_name": "New Name", "price": 69.9, "extras": []}],
         "plans", {})
     assert n == 1
+
+
+def test_history_changes_return_the_note(tmp_db):
+    from db import get_history_changes
+    save_changes([{"carrier": "wecom", "plan_name": "x", "change_type": "details_change",
+                   "old_val": "שם: a", "new_val": "שם: x", "note": "שינוי שם (היה: a)"}],
+                 db_path=tmp_db)
+    rows = get_history_changes("wecom", "domestic", db_path=tmp_db)
+    assert rows[0]["note"] == "שינוי שם (היה: a)"
+    assert get_history_changes("wecom", "content", db_path=tmp_db) == []

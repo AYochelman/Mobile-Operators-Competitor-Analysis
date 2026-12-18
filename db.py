@@ -3452,7 +3452,7 @@ def get_history_changes(carrier, plan_type='domestic', from_date='', to_date='',
         db_path:   override DB path (used by tests)
 
     Returns:
-        list of dicts with keys: plan_name, change_type, old_val, new_val, changed_at
+        list of dicts with keys: plan_name, change_type, old_val, new_val, changed_at, note
         Empty list if plan_type is unknown.
     """
     if plan_type not in _HISTORY_TABLE_MAP:
@@ -3461,8 +3461,11 @@ def get_history_changes(carrier, plan_type='domestic', from_date='', to_date='',
     db_path = db_path or DB_PATH
     conn = _connect(db_path)
     try:
-        sql = (f'SELECT {name_col} AS plan_name, change_type, old_val, new_val, changed_at '
-               f'FROM {table} WHERE carrier = ?')
+        # Classification notes (change_detector.classify_changes) live on the
+        # plan change tables only; content_changes has no note column.
+        note_col = 'NULL' if table == 'content_changes' else 'note'
+        sql = (f'SELECT {name_col} AS plan_name, change_type, old_val, new_val, changed_at, '
+               f'{note_col} AS note FROM {table} WHERE carrier = ?')
         params = [carrier]
         if from_date:
             sql += ' AND changed_at >= ?'
@@ -3476,7 +3479,7 @@ def get_history_changes(carrier, plan_type='domestic', from_date='', to_date='',
         conn.close()
     return [
         {'plan_name': r[0], 'change_type': r[1], 'old_val': r[2],
-         'new_val': r[3], 'changed_at': r[4]}
+         'new_val': r[3], 'changed_at': r[4], 'note': r[5]}
         for r in rows
     ]
 

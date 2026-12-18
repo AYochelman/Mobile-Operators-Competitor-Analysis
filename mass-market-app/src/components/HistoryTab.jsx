@@ -117,6 +117,14 @@ function Badge({ change }) {
   return <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${b.cls}`}>{tt(b.he, b.en)}</span>
 }
 
+// Price columns: ₪ only for numbers. details_change rows carry text
+// ("שם: ...", "גלישה: 500") that would otherwise read "₪שם: ...".
+function fmtVal(v) {
+  if (v === null || v === undefined || v === '') return '-'
+  const n = Number(String(v).replace(/[₪,\s]/g, ''))
+  return Number.isFinite(n) ? `₪${v}` : String(v)
+}
+
 function Delta({ change }) {
   if (change.change_type !== 'price_change') return <span>-</span>
   try {
@@ -259,6 +267,7 @@ export default function HistoryTab() {
       [tt('שינוי', 'Change')]:  c.change_type,
       [tt('לפני', 'Before')]:   c.old_val,
       [tt('אחרי', 'After')]:   c.new_val,
+      [tt('הערה', 'Note')]:    c.note || '',
     }))
     const ws = XLSX.utils.json_to_sheet(rows)
     const wb = XLSX.utils.book_new()
@@ -466,10 +475,17 @@ export default function HistoryTab() {
                     {changes.map((c, i) => (
                       <tr key={i} className="border-b border-moca-bg hover:bg-moca-bg/50">
                         <td className="py-2 px-2 text-xs text-moca-muted whitespace-nowrap">{c.changed_at?.slice(0, 10)}</td>
-                        <td className="py-2 px-2 font-medium">{c.plan_name}</td>
+                        <td className="py-2 px-2 font-medium">
+                          {c.plan_name}
+                          {/* Classification note from the scrape (rename, promo next to
+                              a live plan, a price that returned) - data, shown as-is */}
+                          {c.note && (
+                            <div className="mt-0.5 text-[11px] font-normal leading-snug text-moca-muted">{c.note}</div>
+                          )}
+                        </td>
                         <td className="py-2 px-2 whitespace-nowrap"><Badge change={c} /></td>
-                        <td className="py-2 px-2 text-xs line-through text-moca-muted whitespace-nowrap">{c.old_val ? `₪${c.old_val}` : '-'}</td>
-                        <td className="py-2 px-2 font-semibold whitespace-nowrap">{c.new_val ? `₪${c.new_val}` : '-'}</td>
+                        <td className="py-2 px-2 text-xs line-through text-moca-muted whitespace-nowrap">{fmtVal(c.old_val)}</td>
+                        <td className="py-2 px-2 font-semibold whitespace-nowrap">{fmtVal(c.new_val)}</td>
                         <td className="py-2 px-2 whitespace-nowrap"><Delta change={c} /></td>
                       </tr>
                     ))}
