@@ -22,29 +22,37 @@ logger = core.logger
 bp = Blueprint("coverage", __name__)
 
 
-def _check(source):
-    """Shared body: ?address= or ?lat&lon -> coverage.check() JSON response."""
+def _point():
+    """?address= or ?lat&lon -> ((lat, lon, address_or_None), None) or
+    (None, error response). Shared by every route that answers for a point."""
     address = (request.args.get("address") or "").strip()
-    where = None
     if address:
         if len(address) > 200:
-            return jsonify({"error": "address too long"}), 400
+            return None, (jsonify({"error": "address too long"}), 400)
         try:
             hit = coverage.geocode(address)
         except Exception as e:  # geocoder down / rate limited
             logger.warning("coverage geocode failed: %s", e)
-            return jsonify({"error": "geocoder unavailable"}), 503
+            return None, (jsonify({"error": "geocoder unavailable"}), 503)
         if not hit:
-            return jsonify({"error": "address not found in Israel"}), 404
-        lat, lon, where = hit
-    else:
-        try:
-            lat, lon = float(request.args["lat"]), float(request.args["lon"])
-        except (KeyError, ValueError):
-            return jsonify({"error": "address or lat+lon required"}), 400
-        b = coverage.IL_BBOX
-        if not (b[0] <= lat <= b[1] and b[2] <= lon <= b[3]):
-            return jsonify({"error": "point outside Israel"}), 400
+            return None, (jsonify({"error": "address not found in Israel"}), 404)
+        return hit, None
+    try:
+        lat, lon = float(request.args["lat"]), float(request.args["lon"])
+    except (KeyError, ValueError):
+        return None, (jsonify({"error": "address or lat+lon required"}), 400)
+    b = coverage.IL_BBOX
+    if not (b[0] <= lat <= b[1] and b[2] <= lon <= b[3]):
+        return None, (jsonify({"error": "point outside Israel"}), 400)
+    return (lat, lon, None), None
+
+
+def _check(source):
+    """Shared body: ?address= or ?lat&lon -> coverage.check() JSON response."""
+    point, err = _point()
+    if err:
+        return err
+    lat, lon, where = point
     overrides = (core.load_config() or {}).get("coverage_host_networks")
     res = coverage.check(lat, lon, source=source, host_overrides=overrides)
     res["address"] = where
@@ -77,21 +85,19 @@ def api_mobile_coverage():
 @core.require_api_key_or_super_admin
 @core.limiter.limit("30 per minute")
 def api_coverage_measured():
-    """?lat=..&lon=.. -> measured speed / signal at the point from the Ministry
-    of Communications' cellular map (coverage.moc_check). SUPER-ADMIN ONLY: the
-    data is (c) Ookla with no open licence, so it is an internal view for the
-    MOCA operator and never reaches a workspace user or the public page.
-    Takes coordinates only - the client sends the point /api/coverage/check
-    already geocoded, so no second address lookup."""
-    try:
-        lat, lon = float(request.args["lat"]), float(request.args["lon"])
-    except (KeyError, ValueError):
-        return jsonify({"error": "lat+lon required"}), 400
-    b = coverage.IL_BBOX
-    if not (b[0] <= lat <= b[1] and b[2] <= lon <= b[3]):
-        return jsonify({"error": "point outside Israel"}), 400
+    """?lat=..&lon=..  or  ?address=<free text, Israel>  -> measured speed /
+    signal at the point from the Ministry of Communications' cellular map
+    (coverage.moc_check). SUPER-ADMIN ONLY: the data is (c) Ookla with no open
+    licence, so it is an internal view for the MOCA operator and never reaches
+    a workspace user or the public page. /coverage sends the point its own
+    check already geocoded; /agent-desk sends the customer's address."""
+    point, err = _point()
+    if err:
+        return err
+    lat, lon, where = point
     overrides = (core.load_config() or {}).get("coverage_host_networks")
     res = coverage.moc_check(lat, lon, host_overrides=overrides)
+    res["address"] = where
     if not res["has_data"]:
         return jsonify({**res, "error": "no measured data imported yet"}), 503
     return jsonify(res)
