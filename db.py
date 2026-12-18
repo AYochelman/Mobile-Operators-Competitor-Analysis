@@ -934,6 +934,14 @@ def init_db(db_path=None):
                 conn.commit()
             except Exception:
                 pass
+        # Migration: free-text note on change rows (change_detector.classify_changes:
+        # "שינוי שם (היה: ...)", a promo next to a live plan, a price that returned).
+        for table in ("changes", "abroad_changes", "global_changes"):
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN note TEXT")
+                conn.commit()
+            except Exception:
+                pass  # column already exists
         # Migration: promo pricing on domestic plans (e.g. "3 חודשים ראשונים ב-39 ₪")
         for col, sql in (("promo_price", "REAL"), ("promo_months", "INTEGER")):
             try:
@@ -2562,18 +2570,60 @@ def get_abroad_plans(carrier=None, db_path=None):
         conn.close()
 
 
+def _num_or_none(v):
+    try:
+        return round(float(v), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def annotate_price_reverts(changes, table, conn, lookback_days=60):
+    """Mark a price_change that undoes the plan's previous price change (e.g.
+    69.9 -> 79.9 on 03/12, back to 69.9 on 17/12): a temporary price, usually a
+    promotion that ended or started. Adds a note in place; never raises."""
+    try:
+        cutoff = (datetime.now() - timedelta(days=lookback_days)).isoformat()
+        for ch in changes or []:
+            if ch.get("change_type") != "price_change" or ch.get("renamed_from"):
+                continue
+            prev = conn.execute(
+                f"SELECT old_val, new_val, changed_at FROM {table} "
+                "WHERE carrier = ? AND plan_name = ? AND change_type = 'price_change' "
+                "AND changed_at >= ? ORDER BY changed_at DESC, id DESC LIMIT 1",
+                (ch["carrier"], ch["plan_name"], cutoff)).fetchone()
+            if not prev:
+                continue
+            p_old, p_new = _num_or_none(prev[0]), _num_or_none(prev[1])
+            c_old, c_new = _num_or_none(ch.get("old_val")), _num_or_none(ch.get("new_val"))
+            if None in (p_old, p_new, c_old, c_new) or p_old != c_new or p_new != c_old:
+                continue
+            try:
+                since = datetime.fromisoformat(prev[2])
+            except (TypeError, ValueError):
+                continue
+            days = max((datetime.now() - since).days, 0)
+            note = (f"\u05d7\u05d6\u05e8 \u05dc\u05de\u05d7\u05d9\u05e8 \u05e9\u05d4\u05d9\u05d4 "
+                    f"\u05e2\u05d3 {since.strftime('%d/%m')} "
+                    f"({days} \u05d9\u05de\u05d9\u05dd \u05d1-{ch.get('old_val')} \u20aa)")
+            ch["note"] = f"{ch['note']}; {note}" if ch.get("note") else note
+    except Exception:
+        pass
+    return changes
+
+
 def save_abroad_changes(changes, db_path=None):
     conn = _connect(db_path)
     try:
         now = datetime.now().isoformat()
+        annotate_price_reverts(changes, "abroad_changes", conn)
         for ch in changes:
             conn.execute(
-                "INSERT INTO abroad_changes (carrier, plan_name, change_type, old_val, new_val, changed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO abroad_changes (carrier, plan_name, change_type, old_val, new_val, changed_at, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (ch["carrier"], ch["plan_name"], ch["change_type"],
                  str(ch["old_val"]) if ch.get("old_val") is not None else None,
                  str(ch["new_val"]) if ch.get("new_val") is not None else None,
-                 ch.get("changed_at") or now)
+                 ch.get("changed_at") or now, ch.get("note"))
             )
         conn.commit()
     finally:
@@ -2584,13 +2634,13 @@ def get_abroad_changes(limit=50, db_path=None):
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT carrier, plan_name, change_type, old_val, new_val, changed_at "
+            "SELECT carrier, plan_name, change_type, old_val, new_val, changed_at, note "
             "FROM abroad_changes ORDER BY changed_at DESC, id DESC LIMIT ?",
             (limit,)
         ).fetchall()
         return [
             {"carrier": r[0], "plan_name": r[1], "change_type": r[2],
-             "old_val": r[3], "new_val": r[4], "changed_at": r[5]}
+             "old_val": r[3], "new_val": r[4], "changed_at": r[5], "note": r[6]}
             for r in rows
         ]
     finally:
@@ -2601,14 +2651,15 @@ def save_changes(changes, db_path=None):
     conn = _connect(db_path)
     try:
         now = datetime.now().isoformat()
+        annotate_price_reverts(changes, "changes", conn)
         for ch in changes:
             conn.execute(
-                "INSERT INTO changes (carrier, plan_name, change_type, old_val, new_val, changed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO changes (carrier, plan_name, change_type, old_val, new_val, changed_at, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (ch["carrier"], ch["plan_name"], ch["change_type"],
                  str(ch["old_val"]) if ch.get("old_val") is not None else None,
                  str(ch["new_val"]) if ch.get("new_val") is not None else None,
-                 ch.get("changed_at") or now)
+                 ch.get("changed_at") or now, ch.get("note"))
             )
         conn.commit()
     finally:
@@ -3046,13 +3097,13 @@ def get_changes(limit=20, db_path=None):
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT carrier, plan_name, change_type, old_val, new_val, changed_at "
+            "SELECT carrier, plan_name, change_type, old_val, new_val, changed_at, note "
             "FROM changes ORDER BY changed_at DESC, id DESC LIMIT ?",
             (limit,)
         ).fetchall()
         return [
             {"carrier": r[0], "plan_name": r[1], "change_type": r[2],
-             "old_val": r[3], "new_val": r[4], "changed_at": r[5]}
+             "old_val": r[3], "new_val": r[4], "changed_at": r[5], "note": r[6]}
             for r in rows
         ]
     finally:
@@ -4684,13 +4735,13 @@ def get_recent_changes_summary(within_hours=26, db_path=None):
         for key, table in (("domestic", "changes"), ("abroad", "abroad_changes"),
                            ("global", "global_changes")):
             rows = conn.execute(
-                f"SELECT carrier, plan_name, change_type, old_val, new_val, changed_at "
+                f"SELECT carrier, plan_name, change_type, old_val, new_val, changed_at, note "
                 f"FROM {table} WHERE changed_at >= ? ORDER BY changed_at DESC, id DESC",
                 (cutoff,)
             ).fetchall()
             summary[key] = [
                 {"carrier": r[0], "plan_name": r[1], "change_type": r[2],
-                 "old_val": r[3], "new_val": r[4], "changed_at": r[5]}
+                 "old_val": r[3], "new_val": r[4], "changed_at": r[5], "note": r[6]}
                 for r in rows
             ]
         rows = conn.execute(

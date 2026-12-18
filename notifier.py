@@ -118,6 +118,13 @@ def _nstr(lang):
     return _NOTIFY_STRINGS.get(lang) or _NOTIFY_STRINGS["he"]
 
 
+def _note_suffix(ch):
+    """Second line for a change row that carries a classification note
+    (change_detector.classify_changes / db.annotate_price_reverts)."""
+    note = (ch.get("note") or "").strip()
+    return f"\n   \u21b3 {note}" if note else ""
+
+
 def format_message(changes, lang="he"):
     S = _nstr(lang)
     now = datetime.now().strftime("%H:%M")
@@ -137,6 +144,7 @@ def format_message(changes, lang="he"):
         name = _carrier_name(carrier, lang)
         lines.append(f"\n● {name}")
         for ch in carrier_changes:
+            n_before = len(lines)
             ct = ch["change_type"]
             if ct == "price_change":
                 old, new = ch["old_val"], ch["new_val"]
@@ -150,6 +158,8 @@ def format_message(changes, lang="he"):
                 lines.append(S["extras_benefits"].format(name=ch["plan_name"]))
             elif ct == "details_change":
                 lines.append(S["details"].format(name=ch["plan_name"], new=ch["new_val"], old=ch["old_val"]))
+            if len(lines) > n_before:
+                lines[-1] += _note_suffix(ch)
 
     lines += ["", S["footer"]]
     return "\n".join(lines)
@@ -174,6 +184,7 @@ def format_abroad_message(changes, lang="he"):
         name = _carrier_name(carrier, lang)
         lines.append(f"\n● {name}")
         for ch in carrier_changes:
+            n_before = len(lines)
             ct = ch["change_type"]
             if ct == "price_change":
                 old, new = ch["old_val"], ch["new_val"]
@@ -190,6 +201,8 @@ def format_abroad_message(changes, lang="he"):
                 lines.append(S["extras_details"].format(name=ch["plan_name"]))
             elif ct == "details_change":
                 lines.append(S["details"].format(name=ch["plan_name"], new=ch["new_val"], old=ch["old_val"]))
+            if len(lines) > n_before:
+                lines[-1] += _note_suffix(ch)
 
     lines += ["", S["footer"]]
     return "\n".join(lines)
@@ -377,6 +390,10 @@ def _digest_carrier_name(carrier_id, lang="he"):
 
 
 def _digest_change_line(ch, lang="he"):
+    return _digest_change_line_core(ch, lang) + _note_suffix(ch)
+
+
+def _digest_change_line_core(ch, lang="he"):
     S = _digest_str(lang)
     carrier = _digest_carrier_name(ch.get("carrier", ""), lang)
     # Below-the-line rows: show the source too — "טיבר · פלאפון" (reseller
@@ -522,8 +539,10 @@ def alert_missing_terms(changes, plans, table, config):
     try:
         if table not in ("plans", "abroad_plans"):
             return 0
+        # A renamed plan (classify_changes) is a new plan_name too: check its terms.
         new_keys = {(c.get("carrier"), c.get("plan_name"))
-                    for c in (changes or []) if c.get("change_type") == "new_plan"}
+                    for c in (changes or [])
+                    if c.get("change_type") == "new_plan" or c.get("renamed_from")}
         if not new_keys:
             return 0
         by_key = {(p.get("carrier"), p.get("plan_name")): p for p in (plans or [])}
