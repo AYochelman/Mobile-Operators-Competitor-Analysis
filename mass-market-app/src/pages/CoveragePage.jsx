@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useLang } from '../hooks/useLanguage'
+import { useAuth } from '../hooks/useAuth'
 import { api } from '../lib/api'
 import { CarrierChip, PageHeader } from '../components/moca'
 import { getCarrierName } from '../components/moca/carrierMeta'
@@ -15,6 +16,11 @@ import Spinner from '../components/ui/Spinner'
  * (coverage.py). It is an ESTIMATE from site locations in the government
  * registry and a modelled reach per site type, not measured reception - the
  * page says so next to every result.
+ *
+ * Super-admins also get a "measured" panel (MeasuredPanel) from
+ * GET /api/coverage/measured: Ookla Speedtest medians from the Ministry of
+ * Communications' map. The data has no open licence, so the panel is marked
+ * internal and the endpoint refuses everyone below super_admin.
  */
 
 const TECHS = ['5G', '4G', '3G', '2G']
@@ -123,8 +129,138 @@ function NetworkCard({ id, net, tt, sharedNote }) {
   )
 }
 
+const SIGNAL = {
+  excellent: { he: 'מצוין',     en: 'Excellent', tone: 'win' },
+  good:      { he: 'טוב',       en: 'Good',      tone: 'win' },
+  fair:      { he: 'סביר',      en: 'Fair',      tone: 'warn' },
+  weak:      { he: 'חלש',       en: 'Weak',      tone: 'loss' },
+  very_weak: { he: 'חלש מאוד',  en: 'Very weak', tone: 'loss' },
+}
+
+const MEASURED_ERRORS = {
+  'no measured data imported yet': ['הנתונים הנמדדים עוד לא יובאו לשרת (python coverage.py moc-download).', 'Measured data has not been imported on the server yet (python coverage.py moc-download).'],
+}
+
+function techLabel(t, tt) {
+  return t === 'all' ? tt('כל הדורות', 'All generations') : t
+}
+
+/** Hexagon area for a resolution, from the response's own table. */
+function areaText(res, areas, tt) {
+  const km2 = areas?.[res]
+  if (km2 == null) return null
+  return km2 < 1 ? tt(`משושה של כ-${km2} קמ״ר`, `~${km2} km² hexagon`)
+    : tt(`אזור של כ-${Math.round(km2)} קמ״ר`, `~${Math.round(km2)} km² area`)
+}
+
+function MeasuredNetwork({ id, net, areas, tt }) {
+  const measured = net.status === 'measured'
+  const speedTechs = ['5G', '4G', 'all'].filter((t) => net.speed?.[t])
+  const signalTechs = ['5G', '4G'].filter((t) => net.signal?.[t])
+  const resSet = new Set([...Object.values(net.speed || {}), ...Object.values(net.signal || {})].map((r) => r.res))
+  const coarsest = resSet.size ? Math.min(...resSet) : null
+  return (
+    <section className="cov-card">
+      <header className="cov-net-head">
+        <CarrierChip id={id} size={28} />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <h3 className="cov-net-name">{networkLabel(id, tt)}</h3>
+          {coarsest != null && coarsest < 8 && (
+            <div className="cov-sub">{tt('חלק מהנתונים מ', 'Some figures cover a ')}{areaText(coarsest, areas, tt)}</div>
+          )}
+        </div>
+        <Pill tone={measured ? 'win' : 'muted'}>{measured ? tt('נמדד', 'Measured') : tt('אין מדידות', 'No measurements')}</Pill>
+      </header>
+      {!measured ? (
+        <p className="cov-sub" style={{ margin: 0 }}>
+          {tt('אין משושה בסביבה עם 3 מכשירים לפחות של הרשת הזו. ייתכן שלא נבדקה מספיק, וייתכן שאין שירות.',
+            'No hexagon around here has at least 3 devices on this network. It may be under-tested, or there may be no service.')}
+        </p>
+      ) : (
+        <ul className="cov-techs">
+          {speedTechs.map((t) => {
+            const s = net.speed[t]
+            return (
+              <li key={t} className="cov-tech">
+                <b className="cov-tech-name cov-tech-wide">{techLabel(t, tt)}</b>
+                <span className="cov-speed"><Num>{`↓ ${s.download_mbps ?? '-'}  ↑ ${s.upload_mbps ?? '-'} Mbps`}</Num></span>
+                <span className="cov-sub cov-tech-meta">
+                  {s.latency_ms != null && <>{tt('השהיה', 'latency')} <Num>{`${s.latency_ms} ms`}</Num></>}
+                  {s.samples === 1 && <>{' · '}{tt('בדיקה אחת', '1 test')}</>}
+                  {s.samples != null && s.samples !== 1 && <>{' · '}<Num>{s.samples}</Num> {tt('בדיקות', 'tests')}</>}
+                  {s.res < 8 ? ` · ${areaText(s.res, areas, tt)}` : ''}
+                </span>
+              </li>
+            )
+          })}
+          {signalTechs.length > 0 && (
+            <li className="cov-tech">
+              <b className="cov-tech-name cov-tech-wide">{tt('אות', 'Signal')}</b>
+              {signalTechs.map((t) => {
+                const g = net.signal[t]
+                const lvl = SIGNAL[g.level]
+                return (
+                  <span key={t} className="cov-signal">
+                    <Num>{`${t} ${g.dbm} dBm`}</Num>
+                    {lvl && <Pill tone={lvl.tone}>{tt(lvl.he, lvl.en)}</Pill>}
+                  </span>
+                )
+              })}
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function MeasuredPanel({ data, tt }) {
+  if (data.loading) {
+    return <section className="cov-card cov-internal" role="status"><Spinner /></section>
+  }
+  if (data.error) {
+    const known = MEASURED_ERRORS[data.error]
+    return (
+      <section className="cov-card cov-internal">
+        <div className="cov-internal-tag">{tt('פנימי · super-admin בלבד', 'Internal · super-admin only')}</div>
+        <p className="cov-sub" style={{ margin: '6px 0 0' }}>
+          {known ? tt(...known) : tt('טעינת הנתונים הנמדדים נכשלה.', 'Loading the measured data failed.')}
+        </p>
+      </section>
+    )
+  }
+  const r = data.result
+  const from = fmtDate(r.period?.[0])
+  const to = fmtDate(r.period?.[1])
+  return (
+    <section className="cov-internal-wrap" aria-labelledby="cov-measured-h">
+      <div className="cov-internal-head">
+        <h2 id="cov-measured-h" className="cov-h2" style={{ margin: 0 }}>{tt('נמדד בשטח', 'Measured in the field')}</h2>
+        <span className="cov-internal-tag">{tt('פנימי · super-admin בלבד', 'Internal · super-admin only')}</span>
+      </div>
+      <p className="cov-sub" style={{ margin: '4px 0 10px' }}>
+        {tt('חציון בדיקות Speedtest של הציבור מתוך מפת הקליטה של משרד התקשורת. לא להצגה ללקוחות: לנתונים אין רישיון שימוש.',
+          'Median public Speedtest results from the Ministry of Communications coverage map. Not for customers: the data has no usage licence.')}
+      </p>
+      <div className="cov-grid">
+        {NETWORKS.filter((n) => r.networks?.[n]).map((n) => (
+          <MeasuredNetwork key={n} id={n} net={r.networks[n]} areas={r.hex_area_km2} tt={tt} />
+        ))}
+      </div>
+      <p className="cov-foot">
+        {tt('פרטנר והוט מובייל חולקות רשת רדיו אחת, ולכן עוצמת האות שלהן זהה. המהירות נמדדת לכל חברה בנפרד. בדיקות בתוך מבנים כלולות. WeCom לא מופיעה במפה.',
+          'Partner and HOT Mobile share one radio network, so their signal is the same; speed is measured per operator. Indoor tests are included. WeCom is not on the map.')}
+        {from && to ? ' ' + tt(`תקופת המדידה: ${from} עד ${to}.`, `Measured ${from} to ${to}.`) : ''}
+        {' '}{tt('מקור:', 'Source:')} {r.attribution}
+      </p>
+    </section>
+  )
+}
+
 export default function CoveragePage() {
   const { lang, tt } = useLang()
+  const { isSuperAdmin } = useAuth()
+  const [measured, setMeasured] = useState(null)
   const [params, setParams] = useSearchParams()
   const [address, setAddress] = useState(params.get('q') || '')
   const [result, setResult] = useState(null)
@@ -133,18 +269,32 @@ export default function CoveragePage() {
 
   // State is only set in the promise callbacks, so the deep-link effect below
   // can call it without a synchronous setState.
+  // Super-admin only: the measured panel follows the point the check resolved,
+  // so the address is geocoded once. A stale answer for an earlier point is
+  // dropped by comparing the coordinates it was asked for.
+  const fetchMeasured = useCallback((lat, lon) => {
+    setMeasured({ loading: true, lat, lon })
+    api.getMeasuredCoverage({ lat, lon })
+      .then((res) => setMeasured((m) => (m?.lat === lat && m?.lon === lon ? { result: res, lat, lon } : m)))
+      .catch((e) => setMeasured((m) => (m?.lat === lat && m?.lon === lon ? { error: e.message || 'failed', lat, lon } : m)))
+  }, [])
+
   const fetchCheck = useCallback((query) => api.checkCoverage(query)
-    .then((res) => { setResult(res); setError(null) })
+    .then((res) => {
+      setResult(res); setError(null)
+      if (isSuperAdmin) fetchMeasured(res.lat, res.lon)
+    })
     .catch((e) => {
       const known = ERRORS[e.message]
       setError(known ? tt(...known) : tt('הבדיקה נכשלה. נסו שוב.', 'The check failed. Try again.'))
       setResult(null)
     })
-    .finally(() => setLoading(false)), [tt])
+    .finally(() => setLoading(false)), [tt, isSuperAdmin, fetchMeasured])
 
   const run = (query) => {
     setLoading(true)
     setError(null)
+    setMeasured(null)
     fetchCheck(query)
   }
 
@@ -304,6 +454,8 @@ export default function CoveragePage() {
                 : result.attribution}
               {result.address ? ' · ' + tt('איתור כתובת: OpenStreetMap', 'Geocoding: OpenStreetMap') : ''}
             </p>
+
+            {isSuperAdmin && measured && <MeasuredPanel data={measured} tt={tt} />}
           </>
         )}
       </div>
@@ -346,6 +498,13 @@ export default function CoveragePage() {
         .cov-pill.loss { background: #f6e1db; color: #8f3520; }
         .cov-pill.muted { background: var(--color-moca-cream); color: var(--color-moca-sub); }
         .cov-foot { font-size: 11.5px; line-height: 1.6; color: var(--color-moca-muted); margin: 14px 4px 0; }
+        .cov-internal-wrap { margin-top: 22px; padding: 14px; border: 1.5px dashed var(--color-moca-sand); border-radius: 16px; background: var(--color-moca-mist); }
+        .cov-internal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .cov-internal-tag { font-size: 11px; font-weight: 700; color: #8a4a17; background: #f8ead9; border-radius: 999px; padding: 2px 9px; white-space: nowrap; display: inline-block; }
+        .cov-card.cov-internal { margin-top: 22px; border-style: dashed; }
+        .cov-tech-wide { width: auto; min-width: 30px; }
+        .cov-speed { font-size: 13px; font-weight: 700; color: var(--color-moca-text); white-space: pre; }
+        .cov-signal { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--color-moca-text); }
       `}</style>
     </>
   )

@@ -144,8 +144,38 @@ def test_signal_levels():
         ["excellent", "good", "fair", "weak", "very_weak", None]
 
 
+def test_api_measured_super_admin_only(moc_db, monkeypatch):
+    import app as core
+    monkeypatch.setattr(coverage, "DB_PATH", moc_db)
+    c = core.app.test_client()
+    url = f"/api/coverage/measured?lat={LAT}&lon={LON}"
+    r = c.get(url, headers={"X-API-Key": core._get_api_key()})
+    assert r.status_code == 200
+    assert r.get_json()["networks"]["partner"]["speed"]["5G"]["download_mbps"] == 383.1
+    # anonymous, and signed-in users below super_admin, are refused
+    assert c.get(url).status_code == 401
+    monkeypatch.setattr(core, "_verify_supabase_jwt", lambda t: {"email": "viewer@example.com"})
+    for role in ("viewer", "admin"):
+        monkeypatch.setattr(core, "_get_user_context", lambda e, role=role: {"role": role})
+        assert c.get(url, headers={"Authorization": "Bearer x"}).status_code == 401
+    monkeypatch.setattr(core, "_get_user_context", lambda e: {"role": "super_admin"})
+    assert c.get(url, headers={"Authorization": "Bearer x"}).status_code == 200
+
+
+def test_api_measured_validation(tmp_path, monkeypatch):
+    import app as core
+    monkeypatch.setattr(coverage, "DB_PATH", str(tmp_path / "empty.db"))
+    c = core.app.test_client()
+    h = {"X-API-Key": core._get_api_key()}
+    assert c.get("/api/coverage/measured?lat=x&lon=1", headers=h).status_code == 400
+    assert c.get("/api/coverage/measured?lat=48.8&lon=2.3", headers=h).status_code == 400
+    r = c.get(f"/api/coverage/measured?lat={LAT}&lon={LON}", headers=h)
+    assert r.status_code == 503 and r.get_json()["error"] == "no measured data imported yet"
+
+
 def test_moc_stays_off_the_api(moc_db):
     # no licence yet: not selectable via /api/coverage/check, not in /api/coverage/status
+    # (the only route is the super-admin /api/coverage/measured, tested above)
     assert "moc" not in coverage.SOURCES
     assert set(coverage.status(moc_db)) == {"gov", "opencellid"}
     with pytest.raises(ValueError):

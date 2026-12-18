@@ -9,6 +9,9 @@ Two routes share one handler:
                         tighter rate limit. Nothing about the visitor is
                         stored; the typed address only lands in the anonymous
                         geocode cache (coverage.geocode_cache).
+  /api/coverage/measured  super-admin only: the MoC / Ookla measured map
+                        (coverage.moc_check) - no licence to show it to anyone
+                        else yet.
 """
 import app as core  # noqa: E402  (the monolith; imported at its bottom)
 from flask import Blueprint, jsonify, request
@@ -68,6 +71,30 @@ def api_mobile_coverage():
     """Public twin for the /mobile-deals coverage tab. Government registry only
     (the OpenCelliD file is CC-BY-SA crowd data and stays dashboard-only)."""
     return _check("gov")
+
+
+@bp.route("/api/coverage/measured", methods=["GET"])
+@core.require_api_key_or_super_admin
+@core.limiter.limit("30 per minute")
+def api_coverage_measured():
+    """?lat=..&lon=.. -> measured speed / signal at the point from the Ministry
+    of Communications' cellular map (coverage.moc_check). SUPER-ADMIN ONLY: the
+    data is (c) Ookla with no open licence, so it is an internal view for the
+    MOCA operator and never reaches a workspace user or the public page.
+    Takes coordinates only - the client sends the point /api/coverage/check
+    already geocoded, so no second address lookup."""
+    try:
+        lat, lon = float(request.args["lat"]), float(request.args["lon"])
+    except (KeyError, ValueError):
+        return jsonify({"error": "lat+lon required"}), 400
+    b = coverage.IL_BBOX
+    if not (b[0] <= lat <= b[1] and b[2] <= lon <= b[3]):
+        return jsonify({"error": "point outside Israel"}), 400
+    overrides = (core.load_config() or {}).get("coverage_host_networks")
+    res = coverage.moc_check(lat, lon, host_overrides=overrides)
+    if not res["has_data"]:
+        return jsonify({**res, "error": "no measured data imported yet"}), 503
+    return jsonify(res)
 
 
 @bp.route("/api/coverage/status", methods=["GET"])
