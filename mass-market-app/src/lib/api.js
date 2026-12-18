@@ -102,6 +102,8 @@ export const api = {
   checkCoverage: (params) => fetchApi(`/api/coverage/check?${new URLSearchParams(params)}`),
   // Measured speed / signal (MoC / Ookla map) - SUPER-ADMIN ONLY, { lat, lon } or { address }.
   getMeasuredCoverage: (params) => fetchApi(`/api/coverage/measured?${new URLSearchParams(params)}`),
+  // National measured speed per network + carrier -> network map - SUPER-ADMIN ONLY.
+  getMeasuredSummary: () => fetchApi('/api/coverage/measured/summary'),
 
   // Scrape — admin only, triggers via JWT auth
   scrapeAll:        () => fetchApi('/api/scrape-all-now'),

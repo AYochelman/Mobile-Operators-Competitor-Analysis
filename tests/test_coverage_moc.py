@@ -190,6 +190,41 @@ def test_api_measured_by_address(moc_db, monkeypatch):
     assert c.get("/api/coverage/measured?address=Dizengoff 50", headers=h).status_code == 503
 
 
+def test_weighted_median():
+    wm = coverage._weighted_median
+    assert wm([(10, 1), (20, 1), (30, 1)]) == 20
+    assert wm([(10, 1), (100, 5)]) == 100          # the busy hexagon wins
+    assert wm([(10, 3), (100, 1)]) == 10
+    assert wm([(None, 5), (40, 1)]) == 40
+    assert wm([]) is None and wm([(5, 0)]) is None
+
+
+def test_summary_national(moc_db):
+    s = coverage.moc_summary(db_path=moc_db)
+    assert s["has_data"] and s["period"] == ["2026-04-01", "2026-10-01"]
+    p5 = s["networks"]["partner"]["5G"]
+    assert p5["download_mbps"] == 383.1 and p5["samples"] == 50 and p5["hexes"] == 1
+    assert s["networks"]["pelephone"] == {}         # res-7 only: not in the national figure
+    assert s["carriers"]["mobile019"]["host_network"] == "partner"
+    assert s["carriers"]["rami_levy"]["host_network"] == "pelephone"
+
+
+def test_api_measured_summary_super_admin_only(moc_db, tmp_path, monkeypatch):
+    """The launch simulator's national figures: same licence gate as /measured."""
+    import app as core
+    monkeypatch.setattr(coverage, "DB_PATH", moc_db)
+    c = core.app.test_client()
+    url = "/api/coverage/measured/summary"
+    r = c.get(url, headers={"X-API-Key": core._get_api_key()})
+    assert r.status_code == 200 and r.get_json()["networks"]["partner"]["5G"]["download_mbps"] == 383.1
+    assert c.get(url).status_code == 401
+    monkeypatch.setattr(core, "_verify_supabase_jwt", lambda t: {"email": "admin@example.com"})
+    monkeypatch.setattr(core, "_get_user_context", lambda e: {"role": "admin"})
+    assert c.get(url, headers={"Authorization": "Bearer x"}).status_code == 401
+    monkeypatch.setattr(coverage, "DB_PATH", str(tmp_path / "empty.db"))
+    assert c.get(url, headers={"X-API-Key": core._get_api_key()}).status_code == 503
+
+
 def test_api_measured_validation(tmp_path, monkeypatch):
     import app as core
     monkeypatch.setattr(coverage, "DB_PATH", str(tmp_path / "empty.db"))

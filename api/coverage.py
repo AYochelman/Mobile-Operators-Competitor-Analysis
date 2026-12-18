@@ -11,7 +11,8 @@ Two routes share one handler:
                         geocode cache (coverage.geocode_cache).
   /api/coverage/measured  super-admin only: the MoC / Ookla measured map
                         (coverage.moc_check) - no licence to show it to anyone
-                        else yet.
+                        else yet. /measured/summary = the national figures
+                        (coverage.moc_summary), same restriction.
 """
 import app as core  # noqa: E402  (the monolith; imported at its bottom)
 from flask import Blueprint, jsonify, request
@@ -98,6 +99,20 @@ def api_coverage_measured():
     overrides = (core.load_config() or {}).get("coverage_host_networks")
     res = coverage.moc_check(lat, lon, host_overrides=overrides)
     res["address"] = where
+    if not res["has_data"]:
+        return jsonify({**res, "error": "no measured data imported yet"}), 503
+    return jsonify(res)
+
+
+@bp.route("/api/coverage/measured/summary", methods=["GET"])
+@core.require_api_key_or_super_admin
+@core.limiter.limit("30 per minute")
+def api_coverage_measured_summary():
+    """National measured speed per network and the carrier -> network map
+    (coverage.moc_summary), for the launch simulator. SUPER-ADMIN ONLY, same
+    licence reason as /api/coverage/measured."""
+    overrides = (core.load_config() or {}).get("coverage_host_networks")
+    res = coverage.moc_summary(host_overrides=overrides)
     if not res["has_data"]:
         return jsonify({**res, "error": "no measured data imported yet"}), 503
     return jsonify(res)

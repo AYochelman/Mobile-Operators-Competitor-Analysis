@@ -253,6 +253,13 @@
 "endpoint": "coverage.api_coverage_measured"
 },
 {
+"rule": "/api/coverage/measured/summary",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_measured_summary"
+},
+{
 "rule": "/api/coverage/moc-refresh/now",
 "methods": [
 "GET",

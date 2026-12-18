@@ -193,3 +193,42 @@ export function simulatePlan(draft, market, oursCarrier, resellers = []) {
     marketSize: competitors.length,
   }
 }
+
+// ── national measured speed (super-admin only) ──────────────────────────
+// From GET /api/coverage/measured/summary (MoC / Ookla map, no licence to show
+// customers yet). Like the other perks, speed is shown as an edge and never
+// weighed into the ranking.
+
+/** A ratio under 1.15 is not claimed as an edge: national crowd medians are
+ *  not precise enough to call a smaller gap "faster". */
+export const SPEED_EDGE_RATIO = 1.15
+
+/** A carrier's national figures, taken from the network it rides on
+ *  (`virtual` = a carrier without its own network). null when unknown. */
+export function carrierSpeed(summary, carrier) {
+  const host = summary?.carriers?.[carrier]?.host_network
+  const net = host ? summary?.networks?.[host] : null
+  const all = net?.all
+  if (!all?.download_mbps) return null
+  return { host, virtual: host !== carrier, dl: all.download_mbps, dl5g: net?.['5G']?.download_mbps ?? null, samples: all.samples }
+}
+
+/** Our network measured at least SPEED_EDGE_RATIO faster than theirs, or null
+ *  (same network, no data, or not clearly faster). */
+export function speedEdge(summary, ours, theirs) {
+  const a = carrierSpeed(summary, ours)
+  const b = carrierSpeed(summary, theirs)
+  if (!a || !b || a.host === b.host) return null
+  const ratio = a.dl / b.dl
+  return ratio >= SPEED_EDGE_RATIO ? { ratio, ours: a.dl, theirs: b.dl } : null
+}
+
+/** Where our network stands among the measured networks, fastest first. */
+export function networkRank(summary, ours) {
+  const mine = carrierSpeed(summary, ours)
+  if (!mine) return null
+  const nets = Object.entries(summary.networks || {})
+    .map(([id, n]) => ({ id, dl: n?.all?.download_mbps }))
+    .filter((n) => n.dl).sort((x, y) => y.dl - x.dl)
+  return { ...mine, rank: nets.findIndex((n) => n.id === mine.host) + 1, of: nets.length, fastest: nets[0] }
+}
