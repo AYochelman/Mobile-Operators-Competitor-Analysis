@@ -109,17 +109,21 @@ function ComparisonCard({ plan, carrierId, label, accent, oldPrice }) {
         borderRadius: 10,
         border: accent ? '1px solid rgba(74,124,63,0.3)' : '1px solid transparent',
         minWidth: 0,
+        // The price below sizes itself from this card's width (cqi), so it
+        // never spills past the border when the hero column is narrow
+        // (open foldables, tablets, a desktop window next to a sidebar).
+        containerType: 'inline-size',
       }}
     >
       <CarrierChip id={carrierId} size={24} showName bold />
       <div style={{ fontSize: 11, color: 'var(--color-moca-muted)', marginTop: 10 }}>
         {label || (plan.plan_name || '')}
       </div>
-      <div className="tnum" style={{ display: 'flex', alignItems: 'baseline', gap: 6, direction: 'ltr', marginTop: 2 }}>
+      <div className="tnum" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6, rowGap: 0, direction: 'ltr', marginTop: 2 }}>
         {oldPrice != null && (
           <span style={{ fontSize: 13, color: 'var(--color-moca-muted)', textDecoration: 'line-through' }}>{oldPrice}₪</span>
         )}
-        <span style={{ fontSize: 26, fontWeight: 800, color: accent ? 'var(--color-moca-down)' : 'var(--color-moca-dark)', letterSpacing: -0.5 }}>
+        <span style={{ fontSize: 'clamp(18px, 24cqi, 26px)', fontWeight: 800, color: accent ? 'var(--color-moca-down)' : 'var(--color-moca-dark)', letterSpacing: -0.5, whiteSpace: 'nowrap' }}>
           {plan.price}₪
         </span>
       </div>

@@ -761,7 +761,7 @@ export default function AgentDeskPage() {
         {!loading && !error && data && (
           <>
             <DeskBar ours={ours} onOurs={pickOurs} data={data} tt={tt} />
-            <div className="ad-grid">
+            <div className={isSuperAdmin ? 'ad-grid ad-grid--speed' : 'ad-grid'}>
               <div className="ad-main">
                 <div id="ad-checker" style={{ scrollMarginTop: 80 }}>
                   <ClaimChecker data={data} ours={ours} target={target} setTarget={setTarget} claim={claim} setClaim={setClaim} tt={tt} />
@@ -780,10 +780,15 @@ export default function AgentDeskPage() {
                   {tab === 'content' && <ContentMatrix data={data} ours={ours} tt={tt} />}
                 </Card>
               </div>
-              <aside className="ad-rail">
-                {isSuperAdmin && (
+              {/* Its own grid item: beside the checker on wide screens, and
+                  above it in the one-column layout (under 1180px) - inside the
+                  rail it ended up below the whole market map. */}
+              {isSuperAdmin && (
+                <div className="ad-speed">
                   <MeasuredSpeedCard ours={ours} theirs={target?.carrier || (claim.carrier && claim.carrier !== '__resellers' ? claim.carrier : null)} tt={tt} />
-                )}
+                </div>
+              )}
+              <aside className="ad-rail">
                 <WeeklyRail data={data} tt={tt} />
                 <ResellerRail data={data} onPick={pickPlan} tt={tt} />
               </aside>
@@ -797,8 +802,13 @@ export default function AgentDeskPage() {
         .ad-card { background: #fff; border: 1px solid var(--color-moca-border); border-radius: 14px; box-shadow: var(--sh-card); min-width: 0; }
         .ad-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex-wrap: wrap; position: sticky; top: 8px; z-index: 5; }
         .ad-sep { width: 1px; height: 22px; background: var(--color-moca-border); }
-        .ad-grid { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
-        @media (min-width: 1180px) { .ad-grid { grid-template-columns: minmax(0, 1fr) 330px; } }
+        .ad-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "rail"; gap: 14px; align-items: start; }
+        .ad-grid--speed { grid-template-areas: "speed" "main" "rail"; }
+        @media (min-width: 1180px) {
+          .ad-grid { grid-template-columns: minmax(0, 1fr) 330px; grid-template-areas: "main rail"; }
+          .ad-grid--speed { grid-template-rows: auto 1fr; grid-template-areas: "main speed" "main rail"; }
+        }
+        .ad-main { grid-area: main; } .ad-rail { grid-area: rail; } .ad-speed { grid-area: speed; min-width: 0; }
         .ad-main, .ad-rail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
         .ad-split { display: grid; grid-template-columns: 1fr; gap: 16px; }
         @media (min-width: 900px) { .ad-split { grid-template-columns: 1fr 1.1fr; } }
