@@ -16,7 +16,13 @@ from transmitter SITES, not measured signal. Two sources, one answer format:
       required). Thin outside the centre and almost no 5G (9 cells), which is
       why it is no longer the default. Kept for comparison.
 
-Either way the answer is an estimate ("a site of this network is within
+  moc (IMPORT-ONLY, 2026-12-18) - the Ministry of Communications' cellular map
+      (israelmoc.cellmaps.com), Ookla Speedtest medians per H3 hexagon: MEASURED
+      speed, latency and signal per operator. (c) Ookla with no open licence, so
+      it is CLI-only - not in SOURCES / status() / any API route - until there is
+      permission to show it. `moc-download` refreshes it (quarterly data).
+
+The gov / opencellid answer is an estimate ("a site of this network is within
 reach"), never a promise of reception: buildings, terrain, indoor loss and
 load are not modelled.
 
@@ -28,6 +34,9 @@ Storage is its OWN SQLite file (data/coverage.db, gitignored).
     python coverage.py status
     python coverage.py check "Dizengoff 50 Tel Aviv" [--source opencellid]
     python coverage.py check 32.0853,34.7818
+    python coverage.py moc-download              # MoC / Ookla map, all 6 layers (~1 min)
+    python coverage.py moc-status
+    python coverage.py check "Dizengoff 50 Tel Aviv" --source moc
 
 API: GET /api/coverage/check?address=... | ?lat=..&lon=..  [&source=opencellid]
 """
@@ -139,6 +148,52 @@ DENSITY_RADIUS_M = 5000
 DENSE_MIN = 5
 NR_MIN_ROWS = 100      # fewer NR rows in the whole file -> 5G answers meaningless
 
+# ── MoC cellular map (Ookla Speedtest data) ──────────────────────────────
+# israelmoc.cellmaps.com: the Ministry of Communications' public map, built by
+# Ookla from crowdsourced Speedtest results. MEASURED, not modelled: per H3
+# hexagon (res 8 ~0.7 km2, res 7 ~5 km2, res 6 ~36 km2) and operator, the
+# median download / upload / latency and the median signal (RSRP; SS-RSRP for
+# 5G NR), with sample counts. A hexagon lists only operators with >= 3 distinct
+# devices in it; WeCom is not on the map. Updated quarterly from the previous
+# two quarters. (c) Ookla 2026 - NO open licence is published, so this source
+# is IMPORT-ONLY: it is not in SOURCES, not in status(), not behind any API
+# route, until the operator has permission to show it (decided 2026-12-18).
+MOC_WEBMAP = "https://www.arcgis.com/sharing/rest/content/items/be81cdc8b49b488da1561301b4d8251b/data"
+MOC_ATTRIBUTION = "Signal and performance data (c) Ookla 2026, Ministry of Communications cellular map"
+_MOC_SRV = "https://utility.arcgis.com/usrsvcs/servers/{}/rest/services/{}/FeatureServer/0"
+# Fallback when the web map cannot be read: (kind, res) -> layer URL.
+MOC_LAYERS = {
+    ("speed", 8): _MOC_SRV.format("16d63809b3f449cf8172b84ba0066a8f", "israel_moc_mobile_res8"),
+    ("speed", 7): _MOC_SRV.format("fad77cf7bacf4a7780c7e2d2b24db832", "israel_moc_mobile_res7"),
+    ("speed", 6): _MOC_SRV.format("cb98a151be184255833f391ed7caabaa", "israel_moc_mobile_res6"),
+    ("signal", 8): _MOC_SRV.format("85766c4c26d04cf8a728663364824df5", "israel_moc_signal_grouped_res8"),
+    ("signal", 7): _MOC_SRV.format("8db956932b3c4409a845290664f67282", "israel_moc_signal_grouped_res7"),
+    ("signal", 6): _MOC_SRV.format("fbf1b16cde5247a4b2678f740b70858e", "israel_moc_signal_grouped_res6"),
+}
+# Web map layer title -> kind ("Download_Res8", "Signal_Strength_Res7", ...).
+MOC_TITLE_KIND = {"Download": "speed", "Signal_Strength": "signal"}
+MOC_RES = (8, 7, 6)                     # finest first
+# Average H3 hexagon edge per resolution, metres. A point inside a hexagon is at
+# most one edge from its centre, so the nearest centre within EDGE x margin is
+# the hexagon that holds the point (the h3 library is not needed).
+MOC_H3_EDGE_M = {6: 3229, 7: 1220, 8: 461}
+MOC_EDGE_MARGIN = 1.25
+MOC_H3_AREA_KM2 = {6: 36.1, 7: 5.2, 8: 0.74}   # average hexagon area: how local a figure is
+MOC_PAGE = 2000                          # the services' maxRecordCount
+# Speed layer: one row per operator. "Max" is the map's best-of-all summary,
+# not an operator (dropped). Tech "1G" is the all-technologies row (-> "all").
+MOC_OPERATORS = {"Partner": "partner", "HOT Mobile": "hotmobile",
+                 "Cellcom": "cellcom", "Pelephone": "pelephone"}
+# Signal layer: one row per RADIO NETWORK. Group A = the Partner + HOT shared
+# network (PHI); verified 2026-12-18 against the map's legend and the operator
+# rows of the speed layer.
+MOC_GROUPS = {"Group A": ["partner", "hotmobile"], "Group B": ["cellcom"],
+              "Group C": ["pelephone"]}
+MOC_TECHS = {"5G": "5G", "4G": "4G", "1G": "all"}
+# Median RSRP (dBm) -> label. Medians of phone tests, indoor ones included, so
+# they sit lower than drive-test figures.
+MOC_SIGNAL_LEVELS = [(-85, "excellent"), (-95, "good"), (-105, "fair"), (-115, "weak")]
+
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 GEOCODER_UA = "coverage-check-prototype/0.1"   # generic on purpose: no personal details
 _geocode_lock = threading.Lock()
@@ -161,6 +216,15 @@ def _conn(db_path=None):
         x_itm REAL, y_itm REAL, lat REAL, lon REAL, site_type TEXT,
         techs TEXT, permit_date TEXT)""")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_gov_latlon ON gov_sites(lat, lon)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS moc_speed (
+        res INTEGER, h3 TEXT, lat REAL, lon REAL, network TEXT, tech TEXT,
+        download_mbps REAL, upload_mbps REAL, latency_ms REAL, samples INTEGER)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_moc_speed ON moc_speed(res, lat, lon)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS moc_signal (
+        res INTEGER, h3 TEXT, lat REAL, lon REAL, grp TEXT, networks TEXT, tech TEXT,
+        rsrp REAL, rsrp_count INTEGER, ss_rsrp REAL, ss_rsrp_count INTEGER,
+        rssi REAL, rssi_count INTEGER)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_moc_signal ON moc_signal(res, lat, lon)")
     conn.execute("CREATE TABLE IF NOT EXISTS coverage_meta (key TEXT PRIMARY KEY, value TEXT)")
     conn.execute("""CREATE TABLE IF NOT EXISTS geocode_cache (
         query TEXT PRIMARY KEY, lat REAL, lon REAL, display TEXT, fetched_at TEXT)""")
@@ -380,6 +444,157 @@ def download(token, mcc=MCC_ISRAEL, dest_dir=CACHE_DIR):
     with open(dest, "wb") as f:
         f.write(r.content)
     return dest
+
+
+# ── MoC cellular map ingest ──────────────────────────────────────────────
+
+def _moc_http(url, params):
+    import requests
+    r = requests.get(url, params=params, timeout=60, headers={"User-Agent": GEOCODER_UA})
+    r.raise_for_status()
+    body = r.json()
+    if isinstance(body, dict) and body.get("error"):
+        raise RuntimeError(f"ArcGIS error from {url}: {str(body['error'])[:200]}")
+    return body
+
+
+def moc_layers(fetch=None):
+    """(kind, res) -> FeatureServer layer URL, read from the public web map so a
+    quarterly republish that moves the services is followed. Any layer the web
+    map does not name keeps its MOC_LAYERS fallback."""
+    fetch = fetch or _moc_http
+    out = dict(MOC_LAYERS)
+    try:
+        wm = fetch(MOC_WEBMAP, {"f": "json"})
+    except Exception:
+        return out
+
+    def walk(layers):
+        for lyr in layers or []:
+            m = re.fullmatch(r"(Download|Signal_Strength)_Res(\d)", lyr.get("title") or "")
+            if m and lyr.get("url") and int(m.group(2)) in MOC_RES:
+                out[(MOC_TITLE_KIND[m.group(1)], int(m.group(2)))] = lyr["url"].rstrip("/")
+            walk(lyr.get("layers"))
+    walk(wm.get("operationalLayers"))
+    return out
+
+
+def moc_fetch_layer(url, fetch=None, page=MOC_PAGE):
+    """Every feature of one layer: attributes + centroid (lon, lat), paged by
+    fid. Raises unless the rows received equal the layer's own count - half a
+    layer is never returned."""
+    fetch = fetch or _moc_http
+    total = fetch(url + "/query", {"f": "json", "where": "1=1", "returnCountOnly": "true"}).get("count")
+    out, offset = [], 0
+    while True:
+        body = fetch(url + "/query", {
+            "f": "json", "where": "1=1", "outFields": "*", "returnGeometry": "false",
+            "returnCentroid": "true", "outSR": 4326, "orderByFields": "fid",
+            "resultOffset": offset, "resultRecordCount": page})
+        feats = body.get("features") or []
+        for f in feats:
+            c = f.get("centroid") or {}
+            out.append({**f.get("attributes", {}), "_lon": c.get("x"), "_lat": c.get("y")})
+        offset += len(feats)
+        if not feats or not body.get("exceededTransferLimit"):
+            break
+    if total is None or len(out) != total:
+        raise RuntimeError(f"{url}: got {len(out)} of {total} features")
+    return out
+
+
+def _f(v):
+    try:
+        return None if v is None else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _i(v):
+    f = _f(v)
+    return None if f is None else int(f)
+
+
+def moc_speed_rows(res, feats):
+    """Speed features -> moc_speed tuples (Max summary, unknown operators /
+    techs and points outside Israel dropped)."""
+    for a in feats:
+        net, tech = MOC_OPERATORS.get(a.get("operator_name")), MOC_TECHS.get(a.get("tech"))
+        lat, lon = _f(a.get("_lat")), _f(a.get("_lon"))
+        if not net or not tech or lat is None or lon is None or not _in_israel(lat, lon):
+            continue
+        yield (res, str(a.get("h3_index")), lat, lon, net, tech, _f(a.get("download_mbps")),
+               _f(a.get("upload_mbps")), _f(a.get("latency_ms")), _i(a.get("download_count")))
+
+
+def moc_signal_rows(res, feats):
+    for a in feats:
+        nets, tech = MOC_GROUPS.get(a.get("group_name")), MOC_TECHS.get(a.get("tech"))
+        lat, lon = _f(a.get("_lat")), _f(a.get("_lon"))
+        if not nets or not tech or lat is None or lon is None or not _in_israel(lat, lon):
+            continue
+        yield (res, str(a.get("h3_index")), lat, lon, a.get("group_name"), ",".join(nets), tech,
+               _f(a.get("rsrp")), _i(a.get("rsrp_count")), _f(a.get("ss_rsrp")),
+               _i(a.get("ss_rsrp_count")), _f(a.get("rssi")), _i(a.get("rssi_count")))
+
+
+def moc_download(fetch=None, db_path=None):
+    """Fetch all six layers (speed + signal x res 8/7/6) and replace moc_speed /
+    moc_signal in ONE transaction. Nothing is written unless every layer came
+    back whole, and a result that shrank below half of what is stored is
+    refused (same guard as gov_ingest). ~120 requests, about a minute."""
+    layers = moc_layers(fetch)
+    speed, signal, periods = [], [], set()
+    for (kind, res), url in sorted(layers.items()):
+        feats = moc_fetch_layer(url, fetch)
+        periods.update((a.get("aggregation_start"), a.get("aggregation_end")) for a in feats)
+        (speed if kind == "speed" else signal).extend(
+            (moc_speed_rows if kind == "speed" else moc_signal_rows)(res, feats))
+    if not speed or not signal:
+        raise ValueError(f"MoC map returned no usable rows (speed {len(speed)}, signal {len(signal)})")
+    conn = _conn(db_path)
+    try:
+        for table, rows in (("moc_speed", speed), ("moc_signal", signal)):
+            old = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            if old and len(rows) < old * 0.5:
+                raise ValueError(f"{table} shrank {old} -> {len(rows)} rows; refusing to replace")
+        start = min((p[0] for p in periods if p[0]), default="")
+        end = max((p[1] for p in periods if p[1]), default="")
+        with conn:
+            conn.execute("DELETE FROM moc_speed")
+            conn.execute("DELETE FROM moc_signal")
+            conn.executemany("INSERT INTO moc_speed VALUES (?,?,?,?,?,?,?,?,?,?)", speed)
+            conn.executemany("INSERT INTO moc_signal VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", signal)
+            _set_meta(conn, moc_ingested_at=_now(), moc_period_start=start, moc_period_end=end,
+                      moc_speed_rows=len(speed), moc_signal_rows=len(signal),
+                      moc_periods=len(periods))
+    finally:
+        conn.close()
+    return moc_status(db_path)
+
+
+def moc_status(db_path=None):
+    """Rows per resolution and per network, and the data period. Deliberately
+    NOT part of status(): that one is served by /api/coverage/status."""
+    conn = _conn(db_path)
+    try:
+        by_res = {}
+        for r in conn.execute("SELECT res, COUNT(*) n, COUNT(DISTINCT h3) h FROM moc_speed GROUP BY res"):
+            by_res.setdefault(r["res"], {})["speed_rows"] = r["n"]
+            by_res[r["res"]]["speed_hexes"] = r["h"]
+        for r in conn.execute("SELECT res, COUNT(*) n, COUNT(DISTINCT h3) h FROM moc_signal GROUP BY res"):
+            by_res.setdefault(r["res"], {})["signal_rows"] = r["n"]
+            by_res[r["res"]]["signal_hexes"] = r["h"]
+        hexes = {}
+        for r in conn.execute("""SELECT network, tech, COUNT(*) n FROM moc_speed
+                                 WHERE res=8 GROUP BY network, tech"""):
+            hexes.setdefault(r["network"], {})[r["tech"]] = r["n"]
+        return {"by_res": by_res, "res8_hexes_by_network": hexes,
+                "period": [_meta(conn, "moc_period_start"), _meta(conn, "moc_period_end")],
+                "ingested_at": _meta(conn, "moc_ingested_at"),
+                "attribution": MOC_ATTRIBUTION}
+    finally:
+        conn.close()
 
 
 def status(db_path=None):
@@ -651,6 +866,107 @@ def check(lat, lon, db_path=None, source="gov", min_samples=1, host_overrides=No
     }
 
 
+def _moc_hex_rows(conn, table, res, lat, lon):
+    """Rows of the res-`res` hexagon that holds the point, or []: the nearest
+    hexagon centre, accepted only within one edge (x margin) of the point."""
+    lim = MOC_H3_EDGE_M[res] * MOC_EDGE_MARGIN
+    dlat = lim / 111320.0
+    dlon = lim / (111320.0 * max(0.2, math.cos(math.radians(lat))))
+    rows = conn.execute(f"SELECT * FROM {table} WHERE res=? AND lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
+                        (res, lat - dlat, lat + dlat, lon - dlon, lon + dlon)).fetchall()
+    best, best_d = None, None
+    for r in rows:
+        d = _haversine_m(lat, lon, r["lat"], r["lon"])
+        if d <= lim and (best_d is None or d < best_d):
+            best, best_d = r["h3"], d
+    return [r for r in rows if r["h3"] == best] if best else []
+
+
+def _moc_signal_level(dbm):
+    if dbm is None:
+        return None
+    for floor, label in MOC_SIGNAL_LEVELS:
+        if dbm >= floor:
+            return label
+    return "very_weak"
+
+
+def moc_check(lat, lon, db_path=None, host_overrides=None):
+    """Measured performance at a point from the MoC / Ookla map. Per network the
+    finest hexagon (res 8, else 7, else 6) that holds measurements of THAT
+    network is used, so a thinly tested network falls back to a larger area
+    instead of looking absent; `res` says which (hex_area_km2 maps it to an
+    area). A res-6 figure describes ~36 km2 - in open country that is usually
+    the nearest road or village, not the point itself.
+
+    networks[net]:
+      status    measured | no_measurements (no hexagon around the point lists it:
+                not tested enough there, or no service - the map cannot tell which)
+      speed     {tech: {download_mbps, upload_mbps, latency_ms, samples, res}}
+                tech = 5G / 4G / all (all technologies together)
+      signal    {tech: {dbm, level, samples, res}}  4G = LTE RSRP, 5G = NR SS-RSRP
+    Partner and HOT Mobile share one radio network, so their signal is the same
+    figure; their speed rows are measured per operator."""
+    conn = _conn(db_path)
+    try:
+        has_data = conn.execute("SELECT 1 FROM moc_speed LIMIT 1").fetchone() is not None
+        speed_hex = {res: _moc_hex_rows(conn, "moc_speed", res, lat, lon) for res in MOC_RES}
+        signal_hex = {res: _moc_hex_rows(conn, "moc_signal", res, lat, lon) for res in MOC_RES}
+        period = [_meta(conn, "moc_period_start"), _meta(conn, "moc_period_end")]
+        ingested = _meta(conn, "moc_ingested_at")
+    finally:
+        conn.close()
+
+    networks = {}
+    for net in NETWORK_IDS:
+        speed, signal = {}, {}
+        for res in MOC_RES:
+            mine = [r for r in speed_hex[res] if r["network"] == net]
+            if mine:
+                for r in mine:
+                    speed[r["tech"]] = {
+                        "download_mbps": round(r["download_mbps"], 1) if r["download_mbps"] is not None else None,
+                        "upload_mbps": round(r["upload_mbps"], 1) if r["upload_mbps"] is not None else None,
+                        "latency_ms": round(r["latency_ms"]) if r["latency_ms"] is not None else None,
+                        "samples": r["samples"], "res": res}
+                break
+        for res in MOC_RES:
+            mine = [r for r in signal_hex[res] if net in r["networks"].split(",")]
+            if mine:
+                for r in mine:
+                    dbm, n = ((r["ss_rsrp"], r["ss_rsrp_count"]) if r["tech"] == "5G"
+                              else (r["rsrp"], r["rsrp_count"]))
+                    if dbm is not None:
+                        signal[r["tech"]] = {"dbm": round(dbm, 1), "level": _moc_signal_level(dbm),
+                                             "samples": n, "res": res}
+                break
+        networks[net] = {"status": "measured" if speed or signal else "no_measurements",
+                         "speed": speed, "signal": signal}
+
+    def score(net):
+        n = networks[net]
+        return (n["status"] == "measured",
+                (n["speed"].get("all") or {}).get("download_mbps") or 0)
+
+    carriers = {}
+    for carrier, hosts in _host_map(host_overrides).items():
+        if not hosts:
+            carriers[carrier] = {"host_network": None, "host_networks": [], "status": "host_unknown"}
+            continue
+        top = max(hosts, key=score)
+        carriers[carrier] = {"host_network": top, "host_networks": list(hosts),
+                             "status": networks[top]["status"]}
+    return {
+        "lat": round(lat, 6), "lon": round(lon, 6), "source": "moc",
+        "networks": networks, "carriers": carriers,
+        "has_data": has_data, "period": period, "ingested_at": ingested,
+        "hex_area_km2": MOC_H3_AREA_KM2,
+        "method": "measured_crowdsourced_median",
+        "notes": ["min_3_devices_per_hexagon", "wecom_not_on_map", "indoor_tests_included"],
+        "attribution": MOC_ATTRIBUTION,
+    }
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────
 
 def _load_config():
@@ -684,6 +1000,10 @@ def _main(argv):
         print(json.dumps(ingest(rest[0]), ensure_ascii=False, indent=1))
     elif cmd == "status":
         print(json.dumps(status(), ensure_ascii=False, indent=1))
+    elif cmd == "moc-download":
+        print(json.dumps(moc_download(), ensure_ascii=False, indent=1))
+    elif cmd == "moc-status":
+        print(json.dumps(moc_status(), ensure_ascii=False, indent=1))
     elif cmd == "check" and rest:
         arg = " ".join(rest)
         try:
@@ -695,8 +1015,11 @@ def _main(argv):
                 print("address not found in Israel")
                 return 1
             lat, lon, where = hit
-        res = check(lat, lon, source=source,
-                    host_overrides=_load_config().get("coverage_host_networks"))
+        overrides = _load_config().get("coverage_host_networks")
+        if source == "moc":
+            res = moc_check(lat, lon, host_overrides=overrides)
+        else:
+            res = check(lat, lon, source=source, host_overrides=overrides)
         res["address"] = where
         print(json.dumps(res, ensure_ascii=False, indent=1))
     else:
