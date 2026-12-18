@@ -379,6 +379,52 @@ function hoursSince(plans, now = Date.now()) {
   return Math.max(0, Math.round((now - newest) / 3_600_000))
 }
 
+// ── measured network speed (super-admin only) ───────────────────────────
+
+/**
+ * National measured download per network, from GET /api/coverage/measured/summary
+ * (MoC / Ookla map; no licence to show customers yet, so only super-admins
+ * request it). One row per network that has a figure, fastest first, with the
+ * retail carriers that ride it (a carrier with two hosts is listed under the
+ * one its figure comes from). `ours` = the network our carrier rides, with how
+ * far it is from the next network down (when first) or from the fastest.
+ */
+export function buildSpeedLadder(summary, oursCarrier) {
+  if (!summary?.networks) return null
+  const riders = {}
+  for (const [carrier, c] of Object.entries(summary.carriers || {})) {
+    if (c?.host_network && c.host_network !== carrier) (riders[c.host_network] ||= []).push(carrier)
+  }
+  const rows = Object.entries(summary.networks)
+    .map(([id, n]) => ({
+      id,
+      dl: n?.all?.download_mbps ?? null,
+      dl5g: n?.['5G']?.download_mbps ?? null,
+      samples: n?.all?.samples ?? 0,
+      hexes: n?.all?.hexes ?? 0,
+      riders: (riders[id] || []).sort(),
+    }))
+    .filter((r) => r.dl)
+    .sort((a, b) => b.dl - a.dl)
+    .map((r, i) => ({ ...r, rank: i + 1 }))
+  if (!rows.length) return null
+  const host = oursCarrier ? summary.carriers?.[oursCarrier]?.host_network : null
+  const mine = rows.find((r) => r.id === host) || null
+  let ours = null
+  if (mine) {
+    const ref = mine.rank === 1 ? rows[1] : rows[0]
+    ours = {
+      network: mine.id,
+      virtual: host !== oursCarrier,
+      rank: mine.rank,
+      of: rows.length,
+      dl: mine.dl,
+      vs: ref ? { id: ref.id, dl: ref.dl, pct: Math.round((mine.dl / ref.dl - 1) * 100) } : null,
+    }
+  }
+  return { rows, ours, max: rows[0].dl, period: summary.period || null }
+}
+
 // ── the hook ─────────────────────────────────────────────────────────────
 
 const DAY_MS = 24 * 60 * 60 * 1000
