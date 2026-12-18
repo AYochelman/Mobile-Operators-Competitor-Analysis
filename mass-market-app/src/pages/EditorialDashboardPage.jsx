@@ -445,7 +445,7 @@ function OursPinned({ carrierId, isAdmin, isSuperAdmin, onOpenCarrierModal }) {
       ? () => onOpenCarrierModal && onOpenCarrierModal()
       : () => navigate('/workspace/settings')
     const titleText = isSuperAdmin
-      ? tt('בחר את הספק שלי - נשמר ל-workspace.mvno_carrier', 'Choose my carrier - saved to workspace.mvno_carrier')
+      ? tt('בחירת הספק שלי - נשמר לכל סביבת העבודה', 'Choose my carrier - saved for the whole workspace')
       : tt('הגדר את הספק שלי בעמוד מיתוג (דורש super_admin)', 'Set my carrier on the branding page (requires super_admin)')
     return (
       <button
@@ -577,7 +577,14 @@ export default function EditorialDashboardPage() {
               accent={kpis.oursVsMarketPct > 0 ? 'var(--color-moca-up)' : 'var(--color-moca-down)'}
             />
           ) : (
-            <KpiCard label={tt('ספק שלך', 'Your carrier')} value="-" neutral note={tt('הגדר workspace.mvno_carrier', 'Set workspace.mvno_carrier')} />
+            <KpiCard
+              label={oursCarrier ? getCarrierName(oursCarrier) : tt('ספק שלך', 'Your carrier')}
+              value="-"
+              neutral
+              note={oursCarrier
+                ? tt('אין עדיין נתון להשוואה מול השוק', 'No market comparison yet')
+                : tt('עוד לא נבחר ספק לסביבת העבודה', 'No carrier chosen for this workspace yet')}
+            />
           )}
         </div>
 
