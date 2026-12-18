@@ -58,6 +58,10 @@ class FakeArcGIS:
             return {"operationalLayers": [{"title": "Network Performance", "layers": sub}]}
         key = next(k for k in self.layers if url == _url(*k) + "/query")
         feats = self.layers[key]
+        if params.get("returnDistinctValues"):
+            fields = params["outFields"].split(",")
+            rows = sorted({tuple(f[x] for x in fields) for f in feats})
+            return {"features": [{"attributes": dict(zip(fields, r))} for r in rows]}
         if params.get("returnCountOnly"):
             return {"count": len(feats) + (1 if key == self.short else 0)}
         off, n = params["resultOffset"], params["resultRecordCount"]
@@ -171,6 +175,82 @@ def test_api_measured_validation(tmp_path, monkeypatch):
     assert c.get("/api/coverage/measured?lat=48.8&lon=2.3", headers=h).status_code == 400
     r = c.get(f"/api/coverage/measured?lat={LAT}&lon={LON}", headers=h)
     assert r.status_code == 503 and r.get_json()["error"] == "no measured data imported yet"
+
+
+def _requarter(layers, start="2026-07-01", end="2027-01-01", only=None):
+    """The same layers republished for another period (only=a set of keys:
+    just those layers - a republish caught half-way)."""
+    return {k: [{**f, "aggregation_start": start, "aggregation_end": end}
+                if only is None or k in only else f for f in feats]
+            for k, feats in layers.items()}
+
+
+def test_refresh_unchanged_costs_only_the_check(moc_db):
+    fake = FakeArcGIS()
+    r = coverage.moc_refresh(fetch=fake, db_path=moc_db)
+    assert r == {"status": "unchanged", "period": ["2026-04-01", "2026-10-01"]}
+    assert fake.calls == 7            # web map + one distinct query per layer
+
+
+def test_refresh_downloads_a_new_quarter(moc_db):
+    r = coverage.moc_refresh(fetch=FakeArcGIS(_requarter(LAYERS)), db_path=moc_db)
+    assert r["status"] == "updated"
+    assert r["previous"] == ["2026-04-01", "2026-10-01"]
+    assert coverage.moc_status(moc_db)["period"] == ["2026-07-01", "2027-01-01"]
+
+
+def test_refresh_refuses_a_half_republished_map(moc_db):
+    half = _requarter(LAYERS, only={("speed", 8), ("signal", 8)})
+    r = coverage.moc_refresh(fetch=FakeArcGIS(half), db_path=moc_db)
+    assert r["status"] == "mixed"
+    assert coverage.moc_status(moc_db)["period"] == ["2026-04-01", "2026-10-01"]
+    # force does not override the mix either
+    assert coverage.moc_refresh(fetch=FakeArcGIS(half), db_path=moc_db, force=True)["status"] == "mixed"
+
+
+def test_refresh_fills_an_empty_store_and_force_redownloads(tmp_path, moc_db):
+    empty = str(tmp_path / "empty.db")
+    assert coverage.moc_refresh(fetch=FakeArcGIS(), db_path=empty)["status"] == "updated"
+    assert coverage.moc_refresh(fetch=FakeArcGIS(), db_path=moc_db, force=True)["status"] == "updated"
+
+
+def test_refresh_job_messages(monkeypatch):
+    import app as core
+    sent = []
+    monkeypatch.setattr(core, "load_config", lambda: {"telegram_bot_token": "x"})
+    import notifier
+    monkeypatch.setattr(notifier, "send_notification", lambda m, c: sent.append(m) or True)
+
+    monkeypatch.setattr(coverage, "moc_refresh", lambda force=False: {"status": "unchanged",
+                                                                      "period": ["a", "b"]})
+    r = core.run_moc_refresh_job()
+    assert r["message"] is None and not r["sent"] and sent == []
+
+    monkeypatch.setattr(coverage, "moc_refresh", lambda force=False: {
+        "status": "updated", "previous": ["2026-04-01", "2026-10-01"],
+        "period": ["2026-07-01", "2027-01-01"], "by_res": {8: {"speed_rows": 5, "signal_rows": 7}}})
+    r = core.run_moc_refresh_job()
+    assert r["sent"] and "2026-07-01 עד 2027-01-01" in sent[-1] and "רזולוציה 8" in sent[-1]
+
+    def boom(force=False):
+        raise RuntimeError("arcgis down")
+    monkeypatch.setattr(coverage, "moc_refresh", boom)
+    r = core.run_moc_refresh_job()
+    assert r["status"] == "error" and "arcgis down" in sent[-1]
+
+    monkeypatch.setattr(core, "load_config", lambda: {"moc_refresh_enabled": False})
+    assert core.run_moc_refresh_job() == {"status": "disabled"}
+
+
+def test_refresh_now_endpoint(monkeypatch):
+    import app as core
+    monkeypatch.setattr(coverage, "moc_refresh", lambda force=False: {
+        "status": "unchanged", "period": ["2026-04-01", "2026-10-01"], "force": force})
+    c = core.app.test_client()
+    assert c.get("/api/coverage/moc-refresh/now").status_code == 401
+    r = c.get("/api/coverage/moc-refresh/now?send=false&force=true",
+              headers={"X-API-Key": core._get_api_key()})
+    assert r.status_code == 200 and r.get_json()["force"] is True
 
 
 def test_moc_stays_off_the_api(moc_db):

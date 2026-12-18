@@ -805,6 +805,63 @@ def run_forecast_readiness_job(send=True):
     return {"verdict": verdict, "message": message, "sent": sent}
 
 
+def run_moc_refresh_job(send=True, force=False):
+    """Monthly (5th, 04:30) check of the Ministry of Communications / Ookla
+    cellular map behind the super-admin "measured" panel on /coverage.
+
+    The map is republished once a quarter on no fixed date, so the job checks
+    every month and downloads only when the map serves a new period
+    (coverage.moc_refresh): an unchanged month costs 7 small requests and stays
+    silent; a new quarter (~2 minutes, ~120 requests) or a failure goes to
+    Telegram. A republish caught half-way ("mixed") writes nothing and is
+    retried next month. config.json moc_refresh_enabled=false switches it off.
+    """
+    import coverage
+    import notifier
+    config = core.load_config()
+    if not force and config.get("moc_refresh_enabled", True) is False:
+        return {"status": "disabled"}
+    try:
+        r = coverage.moc_refresh(force=force)
+    except Exception as e:
+        logger.error(f"MoC map refresh failed: {e}", exc_info=True)
+        r = {"status": "error", "error": str(e)}
+    status = r["status"]
+    logger.info(f"MoC map refresh: {status} {r.get('period') or ''}")
+    if status == "updated":
+        by_res = r.get("by_res") or {}
+        message = ("\U0001f4e1 מפת הקליטה של משרד התקשורת עודכנה\n"
+                   f"תקופה: {' עד '.join(r['period'])} (קודם: {' עד '.join(p or '-' for p in r['previous'])})\n"
+                   + "\n".join(f"רזולוציה {res}: {v.get('speed_rows', 0)} שורות מהירות, "
+                               f"{v.get('signal_rows', 0)} שורות אות"
+                               for res, v in sorted(by_res.items(), reverse=True)))
+    elif status == "error":
+        message = f"⚠️ עדכון מפת הקליטה של משרד התקשורת נכשל\n{r['error'][:600]}"
+    elif status == "mixed":
+        message = ("⚠️ מפת הקליטה של משרד התקשורת באמצע עדכון (השכבות לא באותה תקופה). "
+                   "לא נשמר כלום, ננסה שוב בחודש הבא.")
+    else:
+        message = None
+    sent = False
+    if message and send and config.get("telegram_bot_token"):
+        try:
+            sent = notifier.send_notification(message, config)
+        except Exception as e:
+            logger.error(f"MoC map refresh Telegram failed: {e}")
+    return {**r, "message": message, "sent": sent}
+
+
+@bp.route("/api/coverage/moc-refresh/now", methods=["GET", "POST"])
+@core.require_api_key_or_query
+def api_moc_refresh_now():
+    """Run the monthly MoC map check now. ?send=false = no Telegram;
+    ?force=true = download even if the period is unchanged."""
+    send = request.args.get("send", "true").lower() != "false"
+    force = request.args.get("force", "false").lower() == "true"
+    r = run_moc_refresh_job(send=send, force=force)
+    return jsonify(r), (500 if r.get("status") == "error" else 200)
+
+
 @bp.route("/api/scraper-drift/now", methods=["GET", "POST"])
 @core.require_api_key_or_query
 def api_scraper_drift_now():

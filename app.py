@@ -2493,6 +2493,8 @@ from api.jobs import (  # noqa: E402,F401
     run_us_price_check_job,
     run_shopify_catalog_job,
     run_forecast_readiness_job,
+    run_moc_refresh_job,
+    api_moc_refresh_now,
     api_scraper_drift_now,
     api_morning_check_now,
     api_executive_summary,
@@ -3132,6 +3134,10 @@ if __name__ == "__main__":
     # Monthly go/no-go for an eSIM price-drop forecast model - see run_forecast_readiness_job
     scheduler.add_job(run_forecast_readiness_job, "cron", day=1, hour=6, minute=0,
                       id="forecast_readiness", **_job_defaults)
+    # Monthly check of the MoC / Ookla cellular map (quarterly data, no fixed
+    # publication date): downloads only when a new period is out - see run_moc_refresh_job
+    scheduler.add_job(run_moc_refresh_job, "cron", day=5, hour=4, minute=30,
+                      id="moc_refresh", **_job_defaults)
     # /mobile-deals consumer reminders (email/WhatsApp) — after the 07:30 scrape
     # so better-deal checks run against fresh prices
     scheduler.add_job(run_mobile_reminders_job, "cron", hour=9, minute=15,

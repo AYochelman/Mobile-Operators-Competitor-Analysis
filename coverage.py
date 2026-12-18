@@ -21,7 +21,8 @@ from transmitter SITES, not measured signal. Two sources, one answer format:
       speed, latency and signal per operator. (c) Ookla with no open licence, so
       it is not in SOURCES / status(); only the super-admin route
       /api/coverage/measured serves it, until there is permission to show it.
-      `moc-download` refreshes it (quarterly data).
+      Quarterly data; a monthly job (run_moc_refresh_job, 5th 04:30) runs
+      moc_refresh, which downloads only when the map serves a new period.
 
 The gov / opencellid answer is an estimate ("a site of this network is within
 reach"), never a promise of reception: buildings, terrain, indoor loss and
@@ -37,6 +38,7 @@ Storage is its OWN SQLite file (data/coverage.db, gitignored).
     python coverage.py check 32.0853,34.7818
     python coverage.py moc-download              # MoC / Ookla map, all 6 layers (~1 min)
     python coverage.py moc-status
+    python coverage.py moc-refresh [--force]     # download only if a new quarter is out
     python coverage.py check "Dizengoff 50 Tel Aviv" --source moc
 
 API: GET /api/coverage/check?address=... | ?lat=..&lon=..  [&source=opencellid]
@@ -575,6 +577,46 @@ def moc_download(fetch=None, db_path=None):
     return moc_status(db_path)
 
 
+def moc_remote_periods(fetch=None):
+    """(kind, res) -> sorted [(aggregation_start, aggregation_end), ...] as the
+    map serves it now: one distinct-values query per layer (7 small requests
+    with the web map), so finding out whether a new quarter is out costs almost
+    nothing compared with moc_download's ~120."""
+    fetch = fetch or _moc_http
+    out = {}
+    for key, url in sorted(moc_layers(fetch).items()):
+        body = fetch(url + "/query", {"f": "json", "where": "1=1", "returnGeometry": "false",
+                                      "returnDistinctValues": "true",
+                                      "outFields": "aggregation_start,aggregation_end"})
+        out[key] = sorted({(a.get("aggregation_start"), a.get("aggregation_end"))
+                           for a in (f.get("attributes") or {} for f in body.get("features") or [])})
+    return out
+
+
+def moc_refresh(fetch=None, db_path=None, force=False):
+    """Download the map again only when it serves a different period than the
+    one stored (the scheduled monthly check, run_moc_refresh_job). Returns
+    {"status": ...}:
+      unchanged - same period as stored, nothing fetched beyond the check;
+      mixed     - the layers disagree (a quarterly republish caught half-way);
+                  nothing is written, so two quarters are never mixed - the
+                  next check tries again;
+      updated   - moc_download ran; carries "previous" and the new moc_status.
+    force=True downloads whatever the check says (still refusing a mix)."""
+    periods = moc_remote_periods(fetch)
+    distinct = {p for ps in periods.values() for p in ps}
+    remote = [min((p[0] for p in distinct if p[0]), default=""),
+              max((p[1] for p in distinct if p[1]), default="")]
+    stored = moc_status(db_path)
+    previous = stored["period"]
+    if len(distinct) != 1:
+        return {"status": "mixed", "stored": previous,
+                "layers": {f"{k}_{r}": [list(p) for p in v] for (k, r), v in periods.items()}}
+    if not force and previous == remote and stored["by_res"]:
+        return {"status": "unchanged", "period": previous}
+    return {"status": "updated", "previous": previous, **moc_download(fetch, db_path)}
+
+
 def moc_status(db_path=None):
     """Rows per resolution and per network, and the data period. Deliberately
     NOT part of status(): that one is served by /api/coverage/status."""
@@ -1006,6 +1048,8 @@ def _main(argv):
         print(json.dumps(moc_download(), ensure_ascii=False, indent=1))
     elif cmd == "moc-status":
         print(json.dumps(moc_status(), ensure_ascii=False, indent=1))
+    elif cmd == "moc-refresh":
+        print(json.dumps(moc_refresh(force="--force" in rest), ensure_ascii=False, indent=1))
     elif cmd == "check" and rest:
         arg = " ".join(rest)
         try:
