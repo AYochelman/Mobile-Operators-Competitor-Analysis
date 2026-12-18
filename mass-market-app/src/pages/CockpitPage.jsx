@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceDot,
 } from 'recharts'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLanguage'
-import { useCockpitData } from '../hooks/useCockpitData'
+import { useCockpitData, buildSpeedLadder } from '../hooks/useCockpitData'
+import { api } from '../lib/api'
 import { CarrierChip, PageHeader, Delta, MyCarrierModal } from '../components/moca'
 import { getCarrierName } from '../components/moca/carrierMeta'
 import { DOMESTIC_LABELS } from '../data/carrierLabels'
@@ -717,6 +718,93 @@ function LadderCard({ data, oursCarrier }) {
   )
 }
 
+// ── 4b. measured network speed (super-admin only) ────────────────────────
+// MoC / Ookla map, national figures. No licence to show it to customers yet,
+// so the page renders (and requests) this card only for super-admins.
+
+function SpeedCard({ ladder, oursCarrier }) {
+  const { tt } = useLang()
+  const colHead = { fontSize: 10, fontWeight: 800, letterSpacing: 0.5, textTransform: 'uppercase', color: 'var(--color-moca-muted)' }
+  const o = ladder.ours
+  return (
+    <Card
+      title={tt('מהירות רשת נמדדת', 'Measured network speed')}
+      hint={tt('הורדה · חציון ארצי', 'download · national median')}
+      aside={<span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: 'var(--color-moca-cream)', color: 'var(--color-moca-sub)' }}>{tt('פנימי', 'Internal')}</span>}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+        <span style={{ width: 14, flexShrink: 0 }} />
+        <span style={{ flex: '0 1 104px', minWidth: 30 }} />
+        <span style={{ flex: 1 }} />
+        <span style={{ ...colHead, textTransform: 'none', width: 44, textAlign: 'end', direction: 'ltr', flexShrink: 0 }}>Mbps</span>
+        <span style={{ ...colHead, width: 52, textAlign: 'end', direction: 'ltr', flexShrink: 0 }}>5G</span>
+      </div>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {ladder.rows.map((row) => {
+          const isOurs = o && row.id === o.network
+          const pct = Math.max(3, (row.dl / ladder.max) * 100)
+          const title = `${getCarrierName(row.id)} · ${row.dl} Mbps · ${row.samples.toLocaleString('en-US')} ${tt('בדיקות', 'tests')} · ${row.hexes.toLocaleString('en-US')} ${tt('אזורים', 'areas')}`
+          return (
+            <li key={row.id} title={title} style={{ padding: '3px 6px', margin: '0 -6px', borderRadius: 9, ...(isOurs ? OURS_TINT : null) }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="tnum" style={{ fontSize: 10, color: 'var(--color-moca-muted)', width: 14, textAlign: 'center', flexShrink: 0, fontWeight: 700 }}>{row.rank}</span>
+                <span style={{ flex: '0 1 104px', minWidth: 30, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ display: 'inline-flex', borderRadius: 8, boxShadow: isOurs ? `0 0 0 2px ${CV.barOurs}` : 'none', flexShrink: 0 }}>
+                    <CarrierChip id={row.id} size={24} />
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: isOurs ? 800 : 600, color: isOurs ? 'var(--color-moca-hot-text)' : 'var(--color-moca-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {getCarrierName(row.id)}
+                  </span>
+                </span>
+                <span style={{ position: 'relative', flex: 1, height: 9, background: 'var(--color-moca-cream)', borderRadius: 999, minWidth: 40 }}>
+                  <span style={{ position: 'absolute', insetInlineStart: 0, top: 0, bottom: 0, width: `${pct}%`, borderRadius: 999, background: isOurs ? CV.barOurs : CV.bar }} />
+                </span>
+                <span className="tnum" style={{ fontSize: 11.5, width: 44, textAlign: 'end', flexShrink: 0, direction: 'ltr', fontWeight: 800, color: isOurs ? 'var(--color-moca-hot-text)' : 'var(--color-moca-dark)' }}>
+                  {row.dl}
+                </span>
+                <span className="tnum" style={{ fontSize: 11, width: 52, textAlign: 'end', flexShrink: 0, direction: 'ltr', color: 'var(--color-moca-sub)' }}>
+                  {row.dl5g ?? '-'}
+                </span>
+              </div>
+              {row.riders.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', paddingInlineStart: 24, marginTop: 3, fontSize: 10.5, color: 'var(--color-moca-muted)' }}>
+                  {tt('גם:', 'Also:')}
+                  {row.riders.map((c) => (
+                    <span key={c} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontWeight: c === oursCarrier ? 800 : 500, color: c === oursCarrier ? 'var(--color-moca-hot-text)' : undefined }}>
+                      <CarrierChip id={c} size={14} />{getCarrierName(c)}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--color-moca-border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {o && o.vs && (
+          <div style={{ fontSize: 11.5, color: 'var(--color-moca-text)', lineHeight: 1.7 }}>
+            <span style={{ fontWeight: 700, color: 'var(--color-moca-hot-text)' }}>{tt('הרשת שלנו:', 'Our network:')}</span>{' '}
+            {o.virtual && <>{getCarrierName(oursCarrier)} {tt('על רשת', 'rides')}{' '}</>}
+            <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}><ChipName id={o.network} bold /></span>
+            {', '}{tt(`מקום ${o.rank} מתוך ${o.of}`, `#${o.rank} of ${o.of}`)}{', '}
+            {o.rank === 1
+              ? tt(`מהירה מהבאה אחריה (${getCarrierName(o.vs.id)}) ב-`, `ahead of the next (${getCarrierName(o.vs.id)}) by `)
+              : tt(`איטית מהמהירה (${getCarrierName(o.vs.id)}) ב-`, `behind the fastest (${getCarrierName(o.vs.id)}) by `)}
+            <Num style={{ fontWeight: 700 }}>{`${Math.abs(o.vs.pct)}%`}</Num>.
+          </div>
+        )}
+        <p style={{ margin: 0, fontSize: 11, color: 'var(--color-moca-muted)', lineHeight: 1.5 }}>
+          {tt(
+            'חציון של בדיקות Speedtest במפת הקליטה של משרד התקשורת, משוקלל לפי מספר הבדיקות בכל אזור. לחברות בלי רשת משלהן יש את המהירות של הרשת המארחת. לנתונים אין רישיון שימוש.',
+            'Median of Speedtest results on the Ministry of Communications coverage map, weighted by tests per area. Carriers without their own network get their host network\'s speed. No usage licence for this data.',
+          )}
+          {ladder.period?.[0] && ladder.period?.[1] ? ' ' + tt(`תקופה: ${ladder.period[0]} עד ${ladder.period[1]}.`, `Period: ${ladder.period[0]} to ${ladder.period[1]}.`) : ''}
+        </p>
+      </div>
+    </Card>
+  )
+}
+
 // ── 5. price trend ───────────────────────────────────────────────────────
 
 function TrendTooltip({ active, payload, label, tt, lang, oursCarrier }) {
@@ -901,6 +989,19 @@ export default function CockpitPage() {
     } catch { /* private mode / quota - the pick just won't survive a reload */ }
   }
   const { loading, trendLoading, error, data, reload } = useCockpitData(oursCarrier, days)
+  // Measured network speed: super-admins only (no licence for customers yet).
+  // A failure just leaves the card out.
+  const [speedSummary, setSpeedSummary] = useState(null)
+  useEffect(() => {
+    if (!isSuperAdmin) return undefined
+    let cancelled = false
+    api.getMeasuredSummary().then((s) => { if (!cancelled) setSpeedSummary(s) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [isSuperAdmin])
+  const speedLadder = useMemo(
+    () => (isSuperAdmin ? buildSpeedLadder(speedSummary, oursCarrier) : null),
+    [isSuperAdmin, speedSummary, oursCarrier],
+  )
 
   return (
     <>
@@ -945,7 +1046,10 @@ export default function CockpitPage() {
             {/* The weekly rubric is the page's action list — it gets the wider column. */}
             <div className="cockpit-split" style={{ display: 'grid', gap: 16 }}>
               <WeeklyChangesCard data={data} oursCarrier={oursCarrier} />
-              <LadderCard data={data} oursCarrier={oursCarrier} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+                <LadderCard data={data} oursCarrier={oursCarrier} />
+                {speedLadder && <SpeedCard ladder={speedLadder} oursCarrier={oursCarrier} />}
+              </div>
             </div>
 
             <TrendCard data={data} oursCarrier={oursCarrier} days={days} setDays={setDays} busy={trendLoading} />
