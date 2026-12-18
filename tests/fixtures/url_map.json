@@ -246,6 +246,13 @@
 "endpoint": "coverage.api_coverage_check"
 },
 {
+"rule": "/api/coverage/measured",
+"methods": [
+"GET"
+],
+"endpoint": "coverage.api_coverage_measured"
+},
+{
 "rule": "/api/coverage/status",
 "methods": [
 "GET"

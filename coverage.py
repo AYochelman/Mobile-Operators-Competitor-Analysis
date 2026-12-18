@@ -16,11 +16,12 @@ from transmitter SITES, not measured signal. Two sources, one answer format:
       required). Thin outside the centre and almost no 5G (9 cells), which is
       why it is no longer the default. Kept for comparison.
 
-  moc (IMPORT-ONLY, 2026-12-18) - the Ministry of Communications' cellular map
+  moc (INTERNAL, 2026-12-18) - the Ministry of Communications' cellular map
       (israelmoc.cellmaps.com), Ookla Speedtest medians per H3 hexagon: MEASURED
       speed, latency and signal per operator. (c) Ookla with no open licence, so
-      it is CLI-only - not in SOURCES / status() / any API route - until there is
-      permission to show it. `moc-download` refreshes it (quarterly data).
+      it is not in SOURCES / status(); only the super-admin route
+      /api/coverage/measured serves it, until there is permission to show it.
+      `moc-download` refreshes it (quarterly data).
 
 The gov / opencellid answer is an estimate ("a site of this network is within
 reach"), never a promise of reception: buildings, terrain, indoor loss and
@@ -156,8 +157,9 @@ NR_MIN_ROWS = 100      # fewer NR rows in the whole file -> 5G answers meaningle
 # 5G NR), with sample counts. A hexagon lists only operators with >= 3 distinct
 # devices in it; WeCom is not on the map. Updated quarterly from the previous
 # two quarters. (c) Ookla 2026 - NO open licence is published, so this source
-# is IMPORT-ONLY: it is not in SOURCES, not in status(), not behind any API
-# route, until the operator has permission to show it (decided 2026-12-18).
+# is not in SOURCES or status(). Its only route is the SUPER-ADMIN-only
+# /api/coverage/measured (internal view on /coverage, 2026-12-18); nothing
+# reaches a workspace user or the public page until there is permission.
 MOC_WEBMAP = "https://www.arcgis.com/sharing/rest/content/items/be81cdc8b49b488da1561301b4d8251b/data"
 MOC_ATTRIBUTION = "Signal and performance data (c) Ookla 2026, Ministry of Communications cellular map"
 _MOC_SRV = "https://utility.arcgis.com/usrsvcs/servers/{}/rest/services/{}/FeatureServer/0"
