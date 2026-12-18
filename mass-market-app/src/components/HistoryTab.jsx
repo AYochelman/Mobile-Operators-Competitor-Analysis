@@ -117,12 +117,28 @@ function Badge({ change }) {
   return <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${b.cls}`}>{tt(b.he, b.en)}</span>
 }
 
-// Price columns: ₪ only for numbers. details_change rows carry text
-// ("שם: ...", "גלישה: 500") that would otherwise read "₪שם: ...".
-function fmtVal(v) {
-  if (v === null || v === undefined || v === '') return '-'
+// Before / After cells. Numbers get ₪ and never wrap. Text (details_change
+// "שם: ...", extras_change lists stored as a Python repr "['a', 'b']") is
+// cleaned up, kept to a fixed width and clamped to two lines, so a long
+// benefits list can no longer squeeze the plan-name column; the full text
+// stays in the tooltip.
+function textOf(v) {
+  const s = String(v).trim()
+  if (s.startsWith('[') && s.endsWith(']')) {
+    const items = s.slice(1, -1).split(/['"]\s*,\s*['"]/)
+      .map(x => x.replace(/^\s*['"]|['"]\s*$/g, '').trim())
+      .filter(Boolean)
+    return items.length ? items.join(' · ') : '-'
+  }
+  return s
+}
+
+function ValCell({ v }) {
+  if (v === null || v === undefined || v === '') return <span>-</span>
   const n = Number(String(v).replace(/[₪,\s]/g, ''))
-  return Number.isFinite(n) ? `₪${v}` : String(v)
+  if (Number.isFinite(n)) return <span className="whitespace-nowrap">₪{v}</span>
+  const t = textOf(v)
+  return <span title={t} className="w-36 whitespace-normal break-words line-clamp-2 leading-snug">{t}</span>
 }
 
 function Delta({ change }) {
@@ -475,7 +491,7 @@ export default function HistoryTab() {
                     {changes.map((c, i) => (
                       <tr key={i} className="border-b border-moca-bg hover:bg-moca-bg/50">
                         <td className="py-2 px-2 text-xs text-moca-muted whitespace-nowrap">{c.changed_at?.slice(0, 10)}</td>
-                        <td className="py-2 px-2 font-medium">
+                        <td className="py-2 px-2 font-medium leading-snug min-w-[10rem] md:min-w-[12rem]">
                           {c.plan_name}
                           {/* Classification note from the scrape (rename, promo next to
                               a live plan, a price that returned) - data, shown as-is */}
@@ -484,8 +500,8 @@ export default function HistoryTab() {
                           )}
                         </td>
                         <td className="py-2 px-2 whitespace-nowrap"><Badge change={c} /></td>
-                        <td className="py-2 px-2 text-xs line-through text-moca-muted whitespace-nowrap">{fmtVal(c.old_val)}</td>
-                        <td className="py-2 px-2 font-semibold whitespace-nowrap">{fmtVal(c.new_val)}</td>
+                        <td className="py-2 px-2 text-xs line-through text-moca-muted"><ValCell v={c.old_val} /></td>
+                        <td className="py-2 px-2 font-semibold"><ValCell v={c.new_val} /></td>
                         <td className="py-2 px-2 whitespace-nowrap"><Delta change={c} /></td>
                       </tr>
                     ))}
