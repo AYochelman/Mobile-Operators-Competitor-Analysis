@@ -16,7 +16,9 @@ Row shape (one dict per plan, keys as in data/us_plans.json):
   regular_price, price_lock_years, data_gb (None = unlimited), priority_data_gb
   (number | "unlimited" | None), hotspot_gb, video_quality, five_g,
   international, perks [..], taxes_included, requires, source_url,
-  source_official, verified_at (YYYY-MM-DD), notes.
+  source_official, verified_at (YYYY-MM-DD), notes, page_price (optional: the
+  1-line price as the carrier page prints it when that differs from the catalog
+  price, e.g. after a switch promo - used only by us_price_check.py).
 
 All prices are USD.
 """
@@ -89,7 +91,7 @@ CREATE INDEX IF NOT EXISTS idx_us_events_at ON us_events(created_at);
 # Fields whose change is a "price_change"; any other differing field is "details_change".
 _PRICE_FIELDS = ("price_by_lines", "intro_price", "intro_months", "regular_price", "upfront_total", "autopay_discount")
 # Bookkeeping fields that never count as a change.
-_IGNORED_FIELDS = ("verified_at", "source_url", "source_official", "notes")
+_IGNORED_FIELDS = ("verified_at", "source_url", "source_official", "notes", "page_price")
 
 
 def ensure_schema(db_path=None):

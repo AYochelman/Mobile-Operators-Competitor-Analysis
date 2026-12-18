@@ -27,6 +27,8 @@ def test_sync_logs_new_price_details_and_removed(tmp_path):
     assert sorted(c["change_type"] for c in ch) == ["new_plan", "new_plan"]
     # same data, new verified_at: no change
     assert us_plans.sync_plans([_row(verified_at="2026-12-04"), _row(plan="5GB", p1=15, data_gb=5)], db_path=db) == []
+    # page_price only feeds the weekly price check: not a change either
+    assert us_plans.sync_plans([_row(page_price=20), _row(plan="5GB", p1=15, data_gb=5)], db_path=db) == []
     ch = us_plans.sync_plans([_row(p1=25, hotspot_gb=10)], db_path=db)
     types = sorted(c["change_type"] for c in ch)
     assert types == ["details_change", "price_change", "removed_plan"]

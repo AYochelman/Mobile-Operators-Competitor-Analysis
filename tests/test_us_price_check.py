@@ -25,6 +25,25 @@ def test_match_ok_mismatch_and_autopay():
     assert st == {"5GB": "ok", "10GB": "mismatch", "Unl": "ok"}  # $35 = $30 + $5 AutoPay
 
 
+def test_page_price_counts_for_the_1_line_price():
+    # Verizon prints $30 (after a $15 switch promo) for a catalog $45 plan
+    vz = _plan(carrier="verizon", plan_name="Simplicity", price_by_lines={"1": 45},
+               autopay_discount=10, page_price=30)
+    st = lambda html: u.check([vz], fetcher=lambda url: (True, html),  # noqa: E731
+                              today=date(2026, 12, 5))["results"][0]
+    assert st("$30 /month")["status"] == "ok"
+    assert st("$45 /month")["status"] == "ok"   # promo ended: the catalog price still counts
+    assert st("$40 /month")["status"] == "ok"   # page price before AutoPay ($30 + $10)
+    r = st("$35 /month")
+    assert r["status"] == "mismatch" and r["missing"] == ["1-line price $45 (page price $30)"]
+
+
+def test_page_price_does_not_cover_intro_or_upfront():
+    p = _plan(price_by_lines={"1": 15}, intro_price=15, upfront_total=45, page_price=20)
+    r = u.check([p], fetcher=lambda url: (True, "$20"), today=date(2026, 12, 5))["results"][0]
+    assert r["missing"] == ["intro price $15", "upfront total $45"]
+
+
 def test_unreadable_page_is_unchecked_never_ok():
     out = u.check([_plan()], fetcher=lambda url: (False, "HTTP 403"), today=date(2026, 12, 5))
     assert out["results"][0]["status"] == "unchecked"
