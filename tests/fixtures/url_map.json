@@ -253,6 +253,14 @@
 "endpoint": "coverage.api_coverage_measured"
 },
 {
+"rule": "/api/coverage/moc-refresh/now",
+"methods": [
+"GET",
+"POST"
+],
+"endpoint": "jobs.api_moc_refresh_now"
+},
+{
 "rule": "/api/coverage/status",
 "methods": [
 "GET"
