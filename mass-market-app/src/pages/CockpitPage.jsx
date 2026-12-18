@@ -835,7 +835,9 @@ function TrendTooltip({ active, payload, label, tt, lang, oursCarrier }) {
   )
 }
 
-function TrendCard({ data, oursCarrier, days, setDays, busy }) {
+/** fill = stretch to the height of its grid cell (beside the speed card), the
+ *  chart taking the extra room; otherwise a fixed 220px chart. */
+function TrendCard({ data, oursCarrier, days, setDays, busy, fill = false }) {
   const { tt, lang } = useLang()
   const { trend, marketTrendPct, oursTrendPct } = data
   const last = trend.length ? trend[trend.length - 1] : null
@@ -872,7 +874,8 @@ function TrendCard({ data, oursCarrier, days, setDays, busy }) {
   )
 
   return (
-    <Card title={tt('מחיר חבילה ממוצע', 'Average package price')} hint={tt('₪ לחודש', '₪ / month')} aside={picker}>
+    <Card title={tt('מחיר חבילה ממוצע', 'Average package price')} hint={tt('₪ לחודש', '₪ / month')} aside={picker}
+      style={fill ? { height: '100%', display: 'flex', flexDirection: 'column' } : undefined}>
       {trend.length < 2 ? (
         <Empty>
           {tt(
@@ -900,7 +903,7 @@ function TrendCard({ data, oursCarrier, days, setDays, busy }) {
           </div>
 
           {/* LTR wrapper: a time axis reads left→right even inside the RTL shell. */}
-          <div aria-busy={busy || undefined} style={{ direction: 'ltr', width: '100%', height: 220, opacity: busy ? 0.45 : 1, transition: 'opacity 150ms ease' }}>
+          <div aria-busy={busy || undefined} style={{ direction: 'ltr', width: '100%', ...(fill ? { flex: 1, minHeight: 220, maxHeight: 480 } : { height: 220 }), opacity: busy ? 0.45 : 1, transition: 'opacity 150ms ease' }}>
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend} margin={{ top: 8, right: 48, left: -8, bottom: 0 }}>
                 <CartesianGrid stroke={CV.grid} vertical={false} />
@@ -1044,15 +1047,25 @@ export default function CockpitPage() {
             <KpiRow data={data} />
 
             {/* The weekly rubric is the page's action list — it gets the wider column. */}
-            <div className="cockpit-split" style={{ display: 'grid', gap: 16 }}>
-              <WeeklyChangesCard data={data} oursCarrier={oursCarrier} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+            {/* With the speed card the side column outgrows the weekly card, so
+                the price trend moves under the weekly card to fill that gap (on
+                desktop; a phone keeps weekly -> ladder -> speed -> trend). */}
+            <div className={`cockpit-split${speedLadder ? ' with-trend' : ''}`} style={{ display: 'grid', gap: 16 }}>
+              <div className="ck-weekly" style={{ minWidth: 0 }}>
+                <WeeklyChangesCard data={data} oursCarrier={oursCarrier} />
+              </div>
+              <div className="ck-side" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
                 <LadderCard data={data} oursCarrier={oursCarrier} />
                 {speedLadder && <SpeedCard ladder={speedLadder} oursCarrier={oursCarrier} />}
               </div>
+              {speedLadder && (
+                <div className="ck-trend" style={{ minWidth: 0 }}>
+                  <TrendCard data={data} oursCarrier={oursCarrier} days={days} setDays={setDays} busy={trendLoading} fill />
+                </div>
+              )}
             </div>
 
-            <TrendCard data={data} oursCarrier={oursCarrier} days={days} setDays={setDays} busy={trendLoading} />
+            {!speedLadder && <TrendCard data={data} oursCarrier={oursCarrier} days={days} setDays={setDays} busy={trendLoading} />}
             <ReactionsCard oursCarrier={oursCarrier} />
             <FreshnessStrip data={data} />
           </>
@@ -1070,6 +1083,10 @@ export default function CockpitPage() {
         .cockpit-split { grid-template-columns: 1fr; }
         @media (min-width: 1000px) {
           .cockpit-split { grid-template-columns: 1.35fr 1fr; align-items: start; }
+          .cockpit-split.with-trend { grid-template-rows: auto 1fr; }
+          .cockpit-split.with-trend .ck-weekly { grid-column: 1; grid-row: 1; }
+          .cockpit-split.with-trend .ck-trend { grid-column: 1; grid-row: 2; align-self: stretch; }
+          .cockpit-split.with-trend .ck-side { grid-column: 2; grid-row: 1 / span 2; }
         }
         @media (max-width: 560px) {
           .cockpit-page { padding: 14px 16px 32px; }
