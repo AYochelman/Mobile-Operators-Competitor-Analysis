@@ -935,6 +935,67 @@ def _moc_signal_level(dbm):
     return "very_weak"
 
 
+def _weighted_median(pairs):
+    """Median of values weighted by their counts: [(value, weight), ...]."""
+    pairs = sorted((v, w) for v, w in pairs if v is not None and w)
+    total = sum(w for _, w in pairs)
+    if not total:
+        return None
+    acc = 0
+    for v, w in pairs:
+        acc += w
+        if acc * 2 >= total:
+            return v
+    return pairs[-1][0]
+
+
+def moc_summary(db_path=None, host_overrides=None):
+    """National measured speed per network, for views that are not about one
+    address (the launch simulator). Per network and technology: the median of
+    the res-8 hexagon medians weighted by each hexagon's test count - about
+    "the speed a typical test on this network gets" - plus the tests and
+    hexagons behind it. Res 8 only lists hexagons with >= 3 devices, so it
+    leans to where people are, which is what a national figure should reflect.
+    carriers maps each retail carrier to the network its figure comes from
+    (the faster one when the customer picks between two)."""
+    conn = _conn(db_path)
+    try:
+        rows = conn.execute("""SELECT network, tech, download_mbps, upload_mbps, latency_ms, samples
+                               FROM moc_speed WHERE res=8""").fetchall()
+        period = [_meta(conn, "moc_period_start"), _meta(conn, "moc_period_end")]
+        ingested = _meta(conn, "moc_ingested_at")
+    finally:
+        conn.close()
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["network"], r["tech"]), []).append(r)
+    networks = {}
+    for net in NETWORK_IDS:
+        techs = {}
+        for tech in ("all", "5G", "4G"):
+            g = groups.get((net, tech)) or []
+            if not g:
+                continue
+            dl = _weighted_median((r["download_mbps"], r["samples"]) for r in g)
+            ul = _weighted_median((r["upload_mbps"], r["samples"]) for r in g)
+            lat = _weighted_median((r["latency_ms"], r["samples"]) for r in g)
+            techs[tech] = {"download_mbps": round(dl, 1) if dl is not None else None,
+                           "upload_mbps": round(ul, 1) if ul is not None else None,
+                           "latency_ms": round(lat) if lat is not None else None,
+                           "samples": sum(r["samples"] or 0 for r in g), "hexes": len(g)}
+        networks[net] = techs
+
+    def dl(net):
+        return (networks.get(net, {}).get("all") or {}).get("download_mbps") or 0
+    carriers = {}
+    for carrier, hosts in _host_map(host_overrides).items():
+        carriers[carrier] = {"host_network": max(hosts, key=dl) if hosts else None,
+                             "host_networks": list(hosts)}
+    return {"networks": networks, "carriers": carriers, "has_data": bool(rows),
+            "period": period, "ingested_at": ingested, "method": "test_weighted_median_of_res8_hexagons",
+            "attribution": MOC_ATTRIBUTION}
+
+
 def moc_check(lat, lon, db_path=None, host_overrides=None):
     """Measured performance at a point from the MoC / Ookla map. Per network the
     finest hexagon (res 8, else 7, else 6) that holds measurements of THAT

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLanguage'
 import { useAgentDeskData } from '../hooks/useAgentDeskData'
-import { BUNDLED_SERVICES, buildDraft, servicePrices, simulatePlan } from '../hooks/useSimulator'
+import { BUNDLED_SERVICES, buildDraft, servicePrices, simulatePlan, carrierSpeed, speedEdge, networkRank } from '../hooks/useSimulator'
+import { api } from '../lib/api'
 import { CarrierChip, PageHeader } from '../components/moca'
 import { getCarrierName } from '../components/moca/carrierMeta'
 import { DOMESTIC_LABELS } from '../data/carrierLabels'
@@ -17,6 +18,12 @@ import Spinner from '../components/ui/Spinner'
  * to hit, and whether it clashes with our own rate card. Nothing is saved and
  * nothing is sent to the server - it reads the same feeds as /agent-desk and
  * all the maths is in hooks/useSimulator.js.
+ *
+ * Super-admins also see NATIONAL measured download speed per network (MoC /
+ * Ookla map, GET /api/coverage/measured/summary): our network's place, a
+ * column in "against each competitor" and a "faster network" edge next to the
+ * plans that beat the draft. Shown, never weighed into the ranking. No licence
+ * to show that data to customers yet, so nobody else requests or sees it.
  */
 
 const OURS_KEY = 'moca_sim_ours_carrier'
@@ -98,10 +105,15 @@ const VERDICTS = {
   alone:     { tone: 'win',  he: 'אף מתחרה לא מציע נפח כזה או גבוה ממנו', en: 'No competitor offers this much data or more' },
 }
 
-function Results({ sim, ours, tt }) {
+function fmtPct(ratio) {
+  return `+${Math.round((ratio - 1) * 100)}%`
+}
+
+function Results({ sim, ours, speed, tt }) {
   const v = VERDICTS[sim.verdict]
   const d = sim.draft
   const gapToTarget = sim.targetMonthly != null ? d.yearCost / 12 - sim.targetMonthly : null
+  const ourNet = speed && ours ? networkRank(speed, ours) : null
   return (
     <>
       <section className={`sim-card sim-verdict ${v.tone}`} role="status" aria-live="polite">
@@ -142,6 +154,15 @@ function Results({ sim, ours, tt }) {
             )}
           </p>
         )}
+        {ourNet && (
+          <p className="sim-note">
+            <span className="sim-internal">{tt('פנימי', 'Internal')}</span>{' '}
+            {tt('מהירות הורדה נמדדת, חציון ארצי, ברשת', 'Measured download, national median, on the')} {getCarrierName(ourNet.host)}{tt('', ' network')}:{' '}
+            <Num style={{ fontWeight: 800 }}>{`${ourNet.dl} Mbps`}</Num>
+            {' · '}{tt(`מקום ${ourNet.rank} מתוך ${ourNet.of} רשתות`, `#${ourNet.rank} of ${ourNet.of} networks`)}
+            {ourNet.rank > 1 && ourNet.fastest && <> {tt('(המהירה:', '(fastest:')} {getCarrierName(ourNet.fastest.id)} <Num>{`${ourNet.fastest.dl} Mbps`}</Num>)</>}
+          </p>
+        )}
       </section>
 
       <Card title={tt('הסולם', 'The ladder')} hint={tt('חבילות עם לפחות אותו נפח, לפי עלות שנה ראשונה', 'Plans with at least the same data, by first-year cost')}>
@@ -164,19 +185,28 @@ function Results({ sim, ours, tt }) {
             ? <p className="sim-empty">{tt('אין כזה במחירון הרשמי של המתחרים.', 'None on the competitors\' official rate cards.')}</p>
             : (
               <ul className="sim-list">
-                {sim.dominators.slice(0, 6).map(({ plan, edges }) => (
-                  <PlanRow key={plan.key} plan={plan} tt={tt} aside={
-                    <span style={{ textAlign: 'end' }}>
-                      <span className="sim-pill loss"><Num>{ilsR(d.yearCost - plan.yearCost)}</Num> {tt('זול יותר בשנה', 'cheaper / yr')}</span>
-                      {edges.length > 0 && (
-                        <span className="sim-edge">
-                          {tt('היתרון שלנו: ', 'Our edge: ')}
-                          {edges.map((e) => tt(...EDGE_LABELS[e])).join(', ')}
-                        </span>
-                      )}
-                    </span>
-                  } />
-                ))}
+                {sim.dominators.slice(0, 6).map(({ plan, edges }) => {
+                  const fast = speed && ours ? speedEdge(speed, ours, plan.carrier) : null
+                  return (
+                    <PlanRow key={plan.key} plan={plan} tt={tt} aside={
+                      <span style={{ textAlign: 'end' }}>
+                        <span className="sim-pill loss"><Num>{ilsR(d.yearCost - plan.yearCost)}</Num> {tt('זול יותר בשנה', 'cheaper / yr')}</span>
+                        {edges.length > 0 && (
+                          <span className="sim-edge">
+                            {tt('היתרון שלנו: ', 'Our edge: ')}
+                            {edges.map((e) => tt(...EDGE_LABELS[e])).join(', ')}
+                          </span>
+                        )}
+                        {fast && (
+                          <span className="sim-edge">
+                            {tt('רשת מהירה יותר: ', 'Faster network: ')}
+                            <Num>{`${fast.ours} / ${fast.theirs} Mbps`}</Num> <Num>{`(${fmtPct(fast.ratio)})`}</Num>
+                          </span>
+                        )}
+                      </span>
+                    } />
+                  )
+                })}
               </ul>
             )}
           {sim.dominators.length > 6 && <p className="sim-empty">{tt(`ועוד ${sim.dominators.length - 6} חבילות`, `and ${sim.dominators.length - 6} more`)}</p>}
@@ -202,9 +232,12 @@ function Results({ sim, ours, tt }) {
             <thead><tr>
               <th>{tt('מתחרה', 'Competitor')}</th><th>{tt('חבילה', 'Plan')}</th><th>{tt('נפח', 'Data')}</th>
               <th>{tt('שנה ראשונה', 'Year one')}</th><th>{tt('פער שנתי', 'Yearly gap')}</th>
+              {speed && <th title={tt('מהירות הורדה נמדדת, חציון ארצי', 'Measured download, national median')}><Num>↓ Mbps</Num></th>}
             </tr></thead>
             <tbody>
-              {sim.perCarrier.map((r) => (
+              {sim.perCarrier.map((r) => {
+                const sp = speed ? carrierSpeed(speed, r.carrier) : null
+                return (
                 <tr key={r.carrier}>
                   <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><CarrierChip id={r.carrier} size={22} />{getCarrierName(r.carrier)}</span></td>
                   {r.plan ? (
@@ -221,11 +254,30 @@ function Results({ sim, ours, tt }) {
                       </td>
                     </>
                   ) : <td colSpan={4} style={{ color: 'var(--color-moca-muted)' }}>{tt('אין חבילה עם נפח כזה', 'No plan with this much data')}</td>}
+                  {speed && (
+                    <td>
+                      {sp ? (
+                        <>
+                          <Num style={{ fontWeight: 700 }}>{sp.dl}</Num>
+                          {sp.virtual && <span className="sim-speed-host">{tt('ברשת', 'on')} {getCarrierName(sp.host)}</span>}
+                        </>
+                      ) : '-'}
+                    </td>
+                  )}
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
+        {speed && (
+          <p className="sim-note" style={{ marginTop: 8 }}>
+            <span className="sim-internal">{tt('פנימי', 'Internal')}</span>{' '}
+            {tt('עמודת המהירות: מהירות הורדה נמדדת, חציון ארצי של בדיקות Speedtest מכל הדורות, במגה-ביט לשנייה, מתוך מפת הקליטה של משרד התקשורת. בחברה שעובדת על רשת של חברה אחרת המספר הוא של הרשת המארחת. מוצג כמידע, לא משוקלל בדירוג. לנתונים אין רישיון שימוש.',
+              'Speed column: measured download speed, national median of Speedtest results, all generations, in Mbps, from the Ministry of Communications coverage map. A carrier without its own network shows its host network. Shown for context, not weighed into the ranking. No usage licence for this data.')}
+            {speed.period?.[0] && speed.period?.[1] ? ' ' + tt(`תקופה: ${speed.period[0]} עד ${speed.period[1]}.`, `Period: ${speed.period[0]} to ${speed.period[1]}.`) : ''}
+          </p>
+        )}
       </Card>
 
       {ours && (sim.ownClash.undercut.length > 0 || sim.ownClash.redundant.length > 0) && (
@@ -258,8 +310,17 @@ function Results({ sim, ours, tt }) {
 
 export default function SimulatorPage() {
   const { tt, lang } = useLang()
-  const { workspace } = useAuth()
+  const { workspace, isSuperAdmin } = useAuth()
   const [override, setOverride] = useState(() => { try { return localStorage.getItem(OURS_KEY) } catch { return null } })
+  // National measured speed: super-admins only (no licence for customers yet).
+  // A failure just leaves the speed parts out.
+  const [speed, setSpeed] = useState(null)
+  useEffect(() => {
+    if (!isSuperAdmin) return undefined
+    let cancelled = false
+    api.getMeasuredSummary().then((s) => { if (!cancelled) setSpeed(s) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [isSuperAdmin])
   const ours = (override ?? workspace?.mvno_carrier) || null
   const pickOurs = (id) => { setOverride(id); try { localStorage.setItem(OURS_KEY, id || '') } catch { /* private mode */ } }
 
@@ -377,7 +438,7 @@ export default function SimulatorPage() {
             </div>
             <div className="sim-results">
               {sim
-                ? <Results sim={sim} ours={ours} tt={tt} />
+                ? <Results sim={sim} ours={ours} speed={isSuperAdmin ? speed : null} tt={tt} />
                 : <Card><p className="sim-empty">{tt('הזינו מחיר ונפח כדי לראות את התוצאה.', 'Enter a price and data amount to see the result.')}</p></Card>}
             </div>
           </div>
@@ -428,6 +489,8 @@ export default function SimulatorPage() {
         .sim-pill.loss { background: #f6e1db; color: #8f3520; }
         .sim-pill.muted { background: var(--color-moca-cream); color: var(--color-moca-sub); }
         .sim-edge { display: block; font-size: 11px; color: var(--color-moca-sub); margin-top: 3px; }
+        .sim-internal { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--color-moca-bg-soft, #f3ece4); color: var(--color-moca-sub); }
+        .sim-speed-host { display: block; font-size: 10.5px; color: var(--color-moca-muted); }
         .sim-table-wrap { overflow-x: auto; }
         .sim-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
         .sim-table th { text-align: start; font-size: 11px; font-weight: 800; color: var(--color-moca-muted); padding: 6px 8px; border-bottom: 1px solid var(--color-moca-border); white-space: nowrap; }
