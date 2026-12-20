@@ -5,8 +5,13 @@ that never reached global_plans. The cloud session could not read the API
 (Incapsula), so run this on the box, where the scraper itself works:
 
     python scripts/tuki_dump.py                    # summary + unlimited candidates
-    python scripts/tuki_dump.py --country "ארצות הברית"
+    python scripts/tuki_dump.py --country "united states" --out tuki_dump.txt
     python scripts/tuki_dump.py --save tuki_api.json   # whole response, for a fixture / review
+
+--country matches any text field of the country record (Hebrew or English name),
+case-insensitive, so it works from a Windows console that mangles Hebrew input.
+--out writes the report as UTF-8 (PowerShell 5.1's `>` redirection writes
+UTF-16 and Python may fail to print Hebrew into it).
 
 It prints the package fields, every package the scraper would skip (no data
 figure and not recognised as unlimited) and every package it now reads as
@@ -24,9 +29,12 @@ from scrapers import tuki  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--country", help="Hebrew country name (nameHeb) to list in full")
+    ap.add_argument("--country", help="text to look for in the country's name fields (Hebrew or English)")
     ap.add_argument("--save", help="write the raw API JSON to this file")
+    ap.add_argument("--out", help="write this report to a UTF-8 file instead of the console")
     args = ap.parse_args()
+    if args.out:
+        sys.stdout = open(args.out, "w", encoding="utf-8")
 
     data = tuki._tuki_fetch_data()
     if args.save:
@@ -56,12 +64,16 @@ def main():
 
     if args.country:
         by_id = {p["id"]: p for p in packages}
-        for c in data.get("countries", []):
-            if (c.get("nameHeb") or "").strip() == args.country:
-                print(f"\n== {args.country}: country record")
-                print("  ", json.dumps({k: v for k, v in c.items() if k != "countryPackagesIds"}, ensure_ascii=False))
-                for pid in c.get("countryPackagesIds", []):
-                    print("  ", json.dumps(by_id.get(pid), ensure_ascii=False))
+        needle = args.country.strip().lower()
+        matches = [c for c in data.get("countries", [])
+                   if any(isinstance(v, str) and needle in v.lower() for v in c.values())]
+        if not matches:
+            print(f"\n== no country matches {args.country!r}")
+        for c in matches:
+            print(f"\n== {c.get('nameHeb')}: country record")
+            print("  ", json.dumps({k: v for k, v in c.items() if k != "countryPackagesIds"}, ensure_ascii=False))
+            for pid in c.get("countryPackagesIds", []):
+                print("  ", json.dumps(by_id.get(pid), ensure_ascii=False))
 
     rate = 3.7
     local = tuki.scrape_tuki_local(None, rate)
@@ -72,6 +84,10 @@ def main():
           f"({sum(p['data_gb'] is None for p in regions)} unlimited), global {len(glob)}")
     for p in [p for p in local + regions + glob if p["data_gb"] is None][:20]:
         print(f"   {p['plan_name']}  ${p['original_price']}")
+    if args.out:
+        sys.stdout.close()
+        sys.stdout = sys.__stdout__
+        print(f"report written to {args.out}")
 
 
 if __name__ == "__main__":
