@@ -7,200 +7,278 @@ everything defined here.
 """
 import scraper as core  # noqa: E402  (the monolith; imported at its bottom)
 import re
+import json as _json
 from html import unescape as _html_unescape  # aliased: locals named `html` shadow the module
 logger = core.logger
 
 
-# Small Israeli reseller on the CashCow storefront platform. No API and no
-# structured feed, so this walks the site's own sitemap and parses each product
-# page. Products are keyed by permalink slug in SIMZOL_PRODUCTS; a page that is
-# NOT in the map but sits under the site's eSIM category warns, so a new eSIM
-# line gets noticed instead of being silently dropped.
+# Simzol (סים זול) moved from the CashCow storefront to WordPress + WooCommerce
+# around 2026-12-14 (www.simzol.co.il now 301s to simzol.co.il and the old
+# /crowlers/sitemap is a 404), and grew from ~36 plans to a full per-country
+# eSIM catalog. Read in two steps:
+#   1. the public WooCommerce Store API lists every product (name, permalink,
+#      categories, and a short description whose `sz-hero` div names the
+#      destination in Hebrew: data-name="גרמניה");
+#   2. each eSIM destination page carries one or two `table.szg-t` price
+#      tables - package / validity / price - for the GB ladder and the
+#      unlimited ladder, and a `p.szg-n` note with the unlimited plan's daily
+#      full-speed allowance.
+# Products with no such table are sold by trip length or by SIM type; those are
+# listed in SIMZOL_SPECIAL and read from WooCommerce's `data-product_variations`
+# form data. Add-ons and duplicate landing pages are skipped on purpose
+# (`_simzol_skip`); any other unknown product is logged so a new line gets
+# noticed instead of silently dropped.
 #
-# The shop sells both eSIMs and physical travel SIMs. Physical products carry
-# esim=False (the public feed maps that to form='sim', which the /esim-deals
-# "eSIM" filter chip excludes) plus a "סים פיזי" suffix in plan_name — without
-# the suffix the physical USA ladder would collide with the eSIM USA ladder at
-# 20/30 days under UNIQUE(carrier, plan_name) and the pricier physical tier
-# would be discarded as a "duplicate".
-SIMZOL_SITEMAP = "https://www.simzol.co.il/crowlers/sitemap"
+# Physical SIMs carry esim=False (the public feed maps that to form='sim', which
+# the /esim-deals "eSIM" chip excludes) plus a " – סים פיזי" plan_name suffix,
+# so a physical and an eSIM variant of the same ladder never collide under
+# UNIQUE(carrier, plan_name).
+SIMZOL_BASE = "https://simzol.co.il"
+SIMZOL_STORE_API = SIMZOL_BASE + "/wp-json/wc/store/v1/products?per_page=100&page={page}"
+SIMZOL_SITEMAP = SIMZOL_STORE_API   # kept for the name; the shop has no CashCow sitemap any more
 
 
-# slug (URL-decoded, without the /p/ prefix) → (plan_name title, extras[0] dest,
-# esim?, extra perk bullets). Title differs from dest only where two products
-# share a destination but not a coverage list — "גלובלי פלטינום" (123 listed
-# destinations, unlimited data + calls, sold by trip length) vs the "גלובלי"
-# eSIM data packages (83); SIMZOL_REGION_MAP in globalCountries.js keys on the
-# title to tell them apart.
-SIMZOL_PRODUCTS = {
-    "esim":                           ("גלובלי", "גלובלי", True, ()),
-    "1_גב_-_ESIM":                    ("גלובלי", "גלובלי", True, ()),
-    "3_גב_-_ESIM":                    ("גלובלי", "גלובלי", True, ()),
-    "5_גב_-_ESIM":                    ("גלובלי", "גלובלי", True, ()),
-    "סים_לגיאורגיה":                  ("גאורגיה", "גאורגיה", True, ()),
-    "סים_לדובאי":                     ("איחוד האמירויות", "איחוד האמירויות", True, ()),
-    "7-day-usa-esim":                 ("ארצות הברית", "ארצות הברית", True,
-                                       ("שיחות מקומיות ללא הגבלה",)),
-    "10_ימים_ארהב_ללא_הגבלה__-_ESIM": ("ארצות הברית", "ארצות הברית", True,
-                                       ("שיחות מקומיות ללא הגבלה",)),
-    "20_ימים_ארהב_ללא_הגבלה__-_ESIM": ("ארצות הברית", "ארצות הברית", True,
-                                       ("שיחות מקומיות ללא הגבלה",)),
-    "30_ימים_ארהב_ללא_הגבלה__-_ESIM": ("ארצות הברית", "ארצות הברית", True,
-                                       ("שיחות מקומיות ללא הגבלה",)),
-    # ── physical travel SIMs ──
-    "סים_ארהב_-_מבצע":                ("ארצות הברית", "ארצות הברית", False,
-                                       ("רשת T-Mobile", "שיחות ו-SMS ללא הגבלה בארצות הברית",
-                                        "מספר אמריקאי", "אפשרות לתוספת דקות שיחה לישראל")),
-    "סים_גלישה_לאירופה":              ("אירופה", "אירופה", False,
-                                       ("גלישה בדור 4G/5G",
-                                        "אפשרות לתוספת דקות שיחה ומספר ישראלי ואירופאי")),
-    "SIM_Europe_Global":              ("גלובלי פלטינום", "גלובלי", False,
-                                       ("שיחות ללא הגבלה", "מספר ישראלי ואירופאי",
-                                        "מתאים לראוטר וטאבלט")),
+# Product name -> (plan_name title, extras[0] destination, perk bullets).
+# Titles "גלובלי פלטינום" (and the old "גלובלי") are keys of SIMZOL_REGION_MAP
+# in globalCountries.js, which carries their coverage lists.
+_PLATINUM_PERKS = ("גלישה ושיחות ללא הגבלה", "מספר ישראלי ואירופאי", "מתאים לראוטר וטאבלט")
+SIMZOL_SPECIAL = {
+    "פלטינום VIP — עולמי": ("גלובלי פלטינום", "גלובלי", _PLATINUM_PERKS),
+    "פלטינום VIP — אירופה": ("אירופה פלטינום", "אירופה", _PLATINUM_PERKS),
+    "סים ארה״ב — Gold": ("ארצות הברית Gold", "ארצות הברית",
+                         ("רשת T-Mobile", "גלישה 5G ללא הגבלה",
+                          "שיחות ו-SMS ללא הגבלה בארצות הברית", "מספר אמריקאי")),
+    "סים אירופה": ("סים אירופה", "אירופה", ("רשת Three UK",)),
+}
+SIMZOL_PRODUCTS = SIMZOL_SPECIAL   # old name, re-exported by scraper.py
+
+# "10 ימים ארה״ב ללא הגבלה — eSIM": a simple product, the price is the product's.
+_SIMZOL_US_UNL_RE = re.compile(r"^(\d+)\s*ימים\s*ארה[״\"']?ב\s*ללא\s*הגבלה")
+
+# Destination names on the pages that differ from the canonical labels.
+_SIMZOL_DEST_FIX = {
+    "ארה״ב": "ארצות הברית",
+    "כל אירופה": "אירופה",
+    "סנט וינסנט": "סנט וינסנט והגרדינים",
+    "צפון מקדוניה": "מקדוניה הצפונית",
+    "האיים הקריביים ההולנדיים": "בונייר",   # Bonaire, Sint Eustatius and Saba (BQ)
 }
 
-
-# Attribute groups that price optional ADD-ONS rather than the package itself
-# (minutes to Israel, a Canada/Mexico rider). Never a data tier.
-_SIMZOL_ADDON_RE = re.compile(r"דקות|קנדה|מקסיקו")
-
+# Minutes, riders, the two-SIM bundle, the catch-all "חבילת eSIM לחו״ל" picker
+# and the per-country landing copies of "סים אירופה" (סים לקפריסין / לבריטניה /
+# לצ׳כיה: same Three UK SIM, same prices).
+_SIMZOL_ADDON_RE = re.compile(r"^(?:דקות|תוספת|חבילת גלישה זוגית|חבילת eSIM לחו|סים ל)")
 
 _SIMZOL_TAG_RE = re.compile(r"(?s)<(script|style)\b.*?</\1>|<[^>]+>")
-
-
-_SIMZOL_ESIM_CAT_RE = re.compile(r'href="https://www\.simzol\.co\.il/c/esim"')
+_SIMZOL_ESIM_CAT_RE = re.compile(r"eSIM")   # kept for the re-export; no longer used
 
 
 def _simzol_page_text(html_src):
-    return re.sub(r"[\s ]+", " ", _html_unescape(_SIMZOL_TAG_RE.sub(" ", html_src)))
+    return re.sub(r"[\s\u00a0]+", " ", _html_unescape(_SIMZOL_TAG_RE.sub(" ", html_src)))
 
 
-def _simzol_tiers(html_src, title, text):
-    """Yield (data_gb|None, days, price) for one product page.
+def _simzol_cell(s):
+    return re.sub(r"\s+", " ", _html_unescape(re.sub(r"<[^>]+>", " ", s))).strip()
 
-    CashCow renders a variable product as radio inputs carrying
-    data-price/attr_id/data-text, grouped by attr_id. The FIRST group is the
-    package ladder; later groups are add-ons. A fixed-price product has no
-    ladder at all — its spec lives in the title plus a "למשך N ימים" line.
+
+def _simzol_tiers(html_src, title=None, text=None):
+    """Yield (data_gb|None, days, price) from a page's `table.szg-t` price tables.
+
+    Row = <th>package</th><td>validity</td><td>price</td>...: the package is
+    "5GB" or "ללא הגבלה", the validity "30 ימים", the price "59 ₪".
     """
-    groups, order = {}, []
-    for m in re.finditer(
-            r"data-price='([\d.]+)'[^>]*attr_id='(\d+)'[^>]*data-text='([^']*)'", html_src):
-        price, attr_id, label = float(m.group(1)), m.group(2), _html_unescape(m.group(3)).strip()
-        if attr_id not in groups:
-            groups[attr_id] = []
-            order.append(attr_id)
-        groups[attr_id].append((label, price))
-
-    ladder = []
-    for attr_id in order:
-        opts = groups[attr_id]
-        if any(_SIMZOL_ADDON_RE.search(lbl) for lbl, _ in opts):
-            continue  # minutes / country rider — not a data ladder
-        ladder = opts
-        break
-
-    m_days_txt = re.search(r"למשך\s*(\d+)\s*(?:ימים|יום)", text)
-    fallback_days = int(m_days_txt.group(1)) if m_days_txt else None
-
-    if ladder:
-        for label, price in ladder:
-            # "1GB גלישה / 7 יום"
-            m = re.search(r"([\d.]+)\s*GB\s*גלישה\s*/\s*(\d+)\s*(?:ימים|יום)", label)
-            if m:
-                yield float(m.group(1)), int(m.group(2)), price
+    for tbl in re.findall(r'<table[^>]*class="szg-t"[^>]*>(.*?)</table>', html_src, re.S):
+        body = re.search(r"<tbody>(.*?)</tbody>", tbl, re.S)
+        for row in re.findall(r"<tr>(.*?)</tr>", body.group(1) if body else tbl, re.S):
+            cells = [_simzol_cell(c) for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S)]
+            if len(cells) < 3:
                 continue
-            # "7 ימים גלישה ללא הגבלה"
-            m = re.search(r"(\d+)\s*(?:ימים|יום)\s*גלישה\s*ללא\s*הגבלה", label)
-            if m:
-                yield None, int(m.group(1)), price
+            pkg, valid, price_s = cells[0], cells[1], cells[2]
+            m_days = re.search(r"(\d+)\s*(?:ימים|יום)", valid)
+            m_price = re.search(r"(\d+(?:\.\d+)?)", price_s.replace(",", ""))
+            if not (m_days and m_price):
                 continue
-            # "6 ג'יגה" — duration only stated in the product copy
-            m = re.search(r"([\d.]+)\s*(?:GB|ג\"ב|ג'יגה)", label)
-            if m and fallback_days:
-                yield float(m.group(1)), fallback_days, price
-                continue
-            # bare "3 ימים" — a trip-length ladder, which on this shop always
-            # means an unlimited data+calls SIM (סים עולמי - פלטינום)
-            m = re.fullmatch(r"(\d+)\s*(?:ימים|יום)", label)
-            if m:
-                yield None, int(m.group(1)), price
-        return
+            if "ללא הגבלה" in pkg:
+                gb = None
+            else:
+                m_gb = re.search(r"(\d+(?:\.\d+)?)\s*GB", pkg, re.I)
+                if not m_gb:
+                    continue
+                gb = float(m_gb.group(1))
+            yield gb, int(m_days.group(1)), float(m_price.group(1))
 
-    # Fixed-price product: spec comes from the title + copy.
-    m_price = re.search(r'product:price:amount"\s*content="([\d.]+)"', html_src)
-    price = float(m_price.group(1)) if m_price else 0.0
-    if price <= 0:
+
+def _simzol_unlimited_note(html_src):
+    """'בכל 24 שעות 2GB במהירות מלאה ... במהירות של 2Mbps' -> a speed bullet."""
+    m = re.search(r'<p[^>]*class="szg-n"[^>]*>(.*?)</p>', html_src, re.S)
+    if not m:
+        return None
+    t = _simzol_cell(m.group(1))
+    gb = re.search(r"(\d+(?:\.\d+)?)\s*GB\s*במהירות מלאה", t)
+    slow = re.search(r"במהירות של\s*(\d+(?:\.\d+)?\s*[KkMm]bps)", t)
+    if not gb:
+        return None
+    note = f"מהירות מלאה ל-{gb.group(1)}GB ביום"
+    if slow:
+        note += f", אחר כך {slow.group(1).replace(' ', '')}"
+    return note
+
+
+def _simzol_variations(html_src):
+    """WooCommerce's variable-product form data: [{attrs{name: value}, price, in_stock}]."""
+    import urllib.parse as _up
+    m = re.search(r'data-product_variations="([^"]*)"', html_src)
+    if not m:
+        return []
+    try:
+        raw = _json.loads(_html_unescape(m.group(1)))
+    except ValueError:
+        return []
+    out = []
+    for v in raw if isinstance(raw, list) else []:
+        attrs = {_up.unquote(k.replace("attribute_", "")): _up.unquote(str(val))
+                 for k, val in (v.get("attributes") or {}).items()}
+        out.append({"attrs": attrs, "price": v.get("display_price"),
+                    "in_stock": v.get("is_in_stock", True) and v.get("is_purchasable", True)})
+    return out
+
+
+def _simzol_dest(product):
+    m = re.search(r'data-name="([^"]*)"', product.get("short_description") or "")
+    if not m:
+        return None
+    name = _html_unescape(_html_unescape(m.group(1))).strip()
+    return _SIMZOL_DEST_FIX.get(name, name)
+
+
+def _simzol_skip(product):
+    name = (product.get("name") or "").strip()
+    cats = {c.get("name") for c in product.get("categories") or []}
+    return bool(_SIMZOL_ADDON_RE.search(name)) or "שיחות לישראל" in cats
+
+
+def _simzol_add(best, title, dest, gb, days, price, esim=True, perks=()):
+    if not days or not price or price <= 0:
         return
-    if "ללא הגבלה" in title:
-        m = re.search(r"(\d+)\s*(?:ימים|יום)", title)
-        if m:
-            yield None, int(m.group(1)), price
-        return
-    m = re.search(r"([\d.]+)\s*(?:GB|ג\"ב|ג'יגה)", title)
-    if m and fallback_days:
-        yield float(m.group(1)), fallback_days, price
+    extras = [dest]
+    if gb is None:
+        gb_str = "ללא הגבלה"
+    else:
+        gb = int(gb) if gb == int(gb) else gb
+        gb_str = f"{gb}GB"
+    extras.extend(p for p in perks if p)
+    day_unit = "יום" if days == 1 else "ימים"
+    plan_name = f"{title} – {gb_str} – {days} {day_unit}"
+    if not esim:
+        plan_name += " – סים פיזי"
+        extras.append("סים פיזי")
+    if plan_name in best and best[plan_name]["price"] <= price:
+        return  # cheapest duplicate wins (UNIQUE(carrier, plan_name))
+    best[plan_name] = core._make_global_plan(
+        "simzol", plan_name, float(price), "ILS", float(price),
+        data_gb=gb, days=days, esim=esim, extras=extras,
+    )
+
+
+def _simzol_products():
+    products = []
+    for page in range(1, 6):
+        try:
+            batch = _json.loads(core._esimo_fetch(SIMZOL_STORE_API.format(page=page), timeout=30))
+        except Exception as e:
+            if page == 1:
+                logger.warning(f"Simzol: product list fetch failed ({e})")
+                return None
+            break
+        if not isinstance(batch, list) or not batch:
+            break
+        products.extend(batch)
+        if len(batch) < 100:
+            break
+    return products
+
+
+def _simzol_special_rows(best, product, page_html, spec):
+    title, dest, perks = spec
+    text = _simzol_page_text(page_html)
+    for v in _simzol_variations(page_html):
+        if not v["in_stock"]:
+            continue
+        attrs = v["attrs"]
+        sim_type = next((val for k, val in attrs.items() if "סוג" in k), "eSIM")
+        esim = "פיזי" not in sim_type
+        days_s = next((val for k, val in attrs.items() if k in ("ימים", "משך")), None)
+        vol_s = next((val for k, val in attrs.items() if k == "נפח"), None)
+        if days_s:
+            m = re.search(r"(\d+)", days_s)
+            if m:
+                _simzol_add(best, title, dest, None, int(m.group(1)), v["price"], esim, perks)
+        elif vol_s:
+            m_gb = re.search(r"(\d+(?:\.\d+)?)\s*GB", vol_s, re.I)
+            m_days = re.search(r"(?:ל-|למשך\s*)(\d+)\s*(?:ימים|יום)", text)
+            if m_gb and m_days:
+                _simzol_add(best, title, dest, float(m_gb.group(1)), int(m_days.group(1)),
+                            v["price"], esim, perks)
 
 
 def scrape_simzol_global(_page=None, usd_rate=None):
-    """Scrape the Simzol (simzol.co.il) catalog — pure HTTP, ILS prices."""
-    import urllib.parse as _urlparse
+    """Scrape the Simzol (simzol.co.il) catalog: pure HTTP, ILS prices."""
+    from concurrent.futures import ThreadPoolExecutor
 
-    try:
-        sitemap = core._esimo_fetch(SIMZOL_SITEMAP, timeout=30)
-    except Exception as e:
-        logger.warning(f"Simzol: sitemap fetch failed ({e})")
-        return []
-    urls = [u for u in re.findall(r"<loc>([^<]+)</loc>", sitemap) if "/p/" in u]
-    if not urls:
-        logger.warning("Simzol: sitemap listed no product pages")
+    products = _simzol_products()
+    if not products:
+        if products is not None:
+            logger.warning("Simzol: the store API listed no products")
         return []
 
-    best, unmapped, seen = {}, set(), 0
-    for url in urls:
-        slug = _urlparse.unquote(url.rsplit("/p/", 1)[1])
+    todo, best, unmapped = [], {}, []
+    for p in products:
+        name = (p.get("name") or "").strip()
+        if _simzol_skip(p):
+            continue
+        m_us = _SIMZOL_US_UNL_RE.match(name)
+        if m_us:
+            price = (p.get("prices") or {}).get("price")
+            try:
+                _simzol_add(best, "ארצות הברית", "ארצות הברית", None, int(m_us.group(1)),
+                            float(price), True, ())
+            except (TypeError, ValueError):
+                pass
+            continue
+        todo.append(p)
+
+    def fetch(p):
         try:
-            page_html = core._esimo_fetch(url, timeout=30)
+            return p, core._esimo_fetch(p["permalink"], timeout=30)
         except Exception as e:
-            logger.warning(f"Simzol: {slug} fetch failed ({e})")
-            continue
-        product = SIMZOL_PRODUCTS.get(slug)
-        if not product:
-            # An unknown page under the eSIM category is a new product worth
-            # mapping; anything else is a physical line we chose not to carry.
-            if _SIMZOL_ESIM_CAT_RE.search(page_html):
-                unmapped.add(slug)
-            continue
-        title, dest, is_esim, perks = product
-        seen += 1
-        m_title = re.search(r'<h1[^>]*product-details-title[^>]*>(.*?)</h1>', page_html, re.S)
-        page_title = (_html_unescape(re.sub(r"<[^>]+>", "", m_title.group(1))).strip()
-                      if m_title else slug)
-        text = _simzol_page_text(page_html)
+            logger.debug(f"Simzol: {p.get('slug')} fetch failed ({e})")
+            return p, None
 
-        for gb, days, price in _simzol_tiers(page_html, page_title, text):
-            if not days or price <= 0:
+    failed = 0
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for p, page_html in ex.map(fetch, todo):
+            if page_html is None:
+                failed += 1
                 continue
-            extras = [dest]
-            if gb is None:
-                gb_str = "ללא הגבלה"
-                extras.append("גלישה ללא הגבלה")
-            else:
-                gb_str = f"{int(gb)}GB" if gb == int(gb) else f"{gb}GB"
-            extras.extend(perks)
-            day_unit = "יום" if days == 1 else "ימים"
-            plan_name = f"{title} – {gb_str} – {days} {day_unit}"
-            if not is_esim:
-                plan_name += " – סים פיזי"
-                extras.append("סים פיזי")
-            if plan_name in best and best[plan_name]["price"] <= price:
-                continue  # cheapest duplicate tier wins (UNIQUE(carrier, plan_name))
-            best[plan_name] = core._make_global_plan(
-                "simzol", plan_name, price, "ILS", price,
-                data_gb=gb, days=days, esim=is_esim, extras=extras,
-            )
+            name = (p.get("name") or "").strip()
+            spec = SIMZOL_SPECIAL.get(name)
+            if spec:
+                _simzol_special_rows(best, p, page_html, spec)
+                continue
+            tiers = list(_simzol_tiers(page_html))
+            dest = _simzol_dest(p)
+            if not tiers or not dest:
+                unmapped.append(name)
+                continue
+            note = _simzol_unlimited_note(page_html)
+            for gb, days, price in tiers:
+                _simzol_add(best, dest, dest, gb, days, price, True,
+                            (note,) if gb is None and note else ())
+    if failed:
+        logger.warning(f"Simzol: {failed} product page(s) failed to load")
     if unmapped:
-        logger.warning(f"Simzol: unmapped eSIM products {sorted(unmapped)}")
+        logger.warning(f"Simzol: {len(unmapped)} product(s) with no price table and no mapping, "
+                       f"e.g. {unmapped[:5]}")
     plans = list(best.values())
-    logger.info(f"Simzol: {len(plans)} plans from {seen} products")
+    logger.info(f"Simzol: {len(plans)} plans from {len(products)} products")
     return plans

@@ -40,14 +40,21 @@ logger = logging.getLogger(__name__)
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(ROOT, "data", "shopify_cache")
 
-# key -> listing URL template. ORDER is the collection order: Holafly first (the
-# bigger catalog), then the two Breeze collections, which are only useful together.
+# key -> listing URL template. ORDER is what collect() gathers by default.
+# Since 2026-12-20 that is Holafly alone: Breeze is read from its official API
+# (2026-12-15) and its two Shopify sources only fed a fallback that could never
+# serve - the cache ages past MAX_AGE_HOURS between runs, and `breez_regional`
+# answered "empty listing" every run while, as the stalest source, it took the
+# one request per run that reliably passes. Holafly was asked third and got
+# 429s, so its rows froze (2026-12-19/20). The Breeze entries stay in SOURCES so
+# `collect(keys=[...])` can still fetch them by hand until the fallback is
+# removed (BREEZ_SHOPIFY_FALLBACK_UNTIL in scrapers/breez.py).
 SOURCES = {
     "holafly": "https://holafly-esim.myshopify.com/products.json?limit=250&page={page}",
     "breez_country": "https://breezesim.com/collections/country-bundles/products.json?limit=250&page={page}",
     "breez_regional": "https://breezesim.com/collections/regional-bundles/products.json?limit=250&page={page}",
 }
-ORDER = ("holafly", "breez_country", "breez_regional")
+ORDER = ("holafly",)
 
 PAGE_SIZE = 250
 MAX_PAGES = 6

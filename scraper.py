@@ -815,12 +815,16 @@ from scrapers.esimax import (  # noqa: E402,F401
 )
 from scrapers.simzol import (  # noqa: E402,F401
     SIMZOL_SITEMAP,
+    SIMZOL_STORE_API,
     SIMZOL_PRODUCTS,
+    SIMZOL_SPECIAL,
     _SIMZOL_ADDON_RE,
     _SIMZOL_TAG_RE,
     _SIMZOL_ESIM_CAT_RE,
     _simzol_page_text,
     _simzol_tiers,
+    _simzol_unlimited_note,
+    _simzol_variations,
     scrape_simzol_global,
 )
 from scrapers.maya import (  # noqa: E402,F401
