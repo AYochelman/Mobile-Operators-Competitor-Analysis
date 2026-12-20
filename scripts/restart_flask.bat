@@ -6,6 +6,9 @@ REM  Flask is launched ELEVATED by the Task Scheduler task "CellularComparison"
 REM  (flask_watchdog.bat), so a normal shell cannot kill it. You MUST run this
 REM  script as administrator:  right-click restart_flask.bat -> "Run as administrator".
 REM
+REM  Inside an if (...) block, a ) in an echo line must be written ^) or it ends
+REM  the block early ("... was unexpected at this time").
+REM
 REM  It kills whatever process is LISTENING on port 5000; flask_watchdog.bat then
 REM  relaunches `python app.py` (with the new code) within ~15 seconds.
 REM ===================================================================
@@ -33,7 +36,7 @@ if errorlevel 1 (
 ) else (
   echo.
   echo Done. The watchdog will relaunch Flask with the new code in ~15 seconds.
-  echo Wait ~30s, then hard-refresh the app (Ctrl+Shift+R).
+  echo Wait ~30s, then hard-refresh the app ^(Ctrl+Shift+R^).
 )
 echo.
 pause

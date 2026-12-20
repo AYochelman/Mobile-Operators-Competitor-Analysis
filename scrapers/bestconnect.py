@@ -27,6 +27,13 @@ _BC_REGIONAL_HEBREW = {
 }
 
 
+def _bc_is_unlimited(listing):
+    """An offer with no data figure that says it is unlimited (name or service)."""
+    names = [listing.get("name"), listing.get("short_name"), listing.get("description")]
+    names += [sv.get("name") for sv in listing.get("services") or []]
+    return any("unlimit" in str(n or "").lower() for n in names)
+
+
 def _fetch_bestconnect_catalog(slug, eng_name, catalog_id, usd_rate):
     import urllib.request as _ur, json as _json
     try:
@@ -42,7 +49,7 @@ def _fetch_bestconnect_catalog(slug, eng_name, catalog_id, usd_rate):
         else:
             saily_slug = re.sub(r'-esim$', '', slug)
             heb_name = core.SAILY_SLUG_TO_HEBREW.get(saily_slug, core.SAILY_SLUG_TO_HEBREW.get(slug, eng_name))
-        plans = []
+        plans, skipped = [], []
         for listing in data.get("listings", []):
             prices = listing.get("prices", [])
             services = listing.get("services", [])
@@ -51,16 +58,30 @@ def _fetch_bestconnect_catalog(slug, eng_name, catalog_id, usd_rate):
             usd = prices[0].get("price")
             days = prices[0].get("validity_days")
             total_mb = services[0].get("total_mb")
-            if not (usd and days and total_mb):
+            if not (usd and days):
                 continue
-            gb = round(total_mb / 1024, 3)
-            gb_label = int(gb) if gb == int(gb) else gb
-            plan_name = f"{heb_name} – ‏{gb_label}GB – ‏{int(days)} ימים"
+            extras = [heb_name]
+            if total_mb:
+                gb = round(total_mb / 1024, 3)
+                gb_label = int(gb) if gb == int(gb) else gb
+                tier = f"{gb_label}GB"
+            elif _bc_is_unlimited(listing):
+                # Unlimited offers carry total_mb 0 ("Unlimited 7 Days"); the old
+                # `not total_mb` test dropped every one of them without a word.
+                gb, tier = None, "ללא הגבלה"
+                extras.append("גלישה ללא הגבלה")
+            else:
+                skipped.append(listing.get("name"))
+                continue
+            plan_name = f"{heb_name} – ‏{tier} – ‏{int(days)} ימים"
             plans.append(core._make_global_plan(
                 "bestconnect", plan_name,
                 round(float(usd) * usd_rate, 2), "USD", float(usd),
-                gb, int(days), extras=[heb_name],
+                gb, int(days), extras=extras,
             ))
+        if skipped:
+            logger.warning(f"bestconnect {slug}: skipped {len(skipped)} offer(s) with no data "
+                           f"figure and no unlimited marker, e.g. {skipped[:3]}")
         return plans
     except Exception as e:
         logger.debug(f"bestconnect {slug}: {e}")
