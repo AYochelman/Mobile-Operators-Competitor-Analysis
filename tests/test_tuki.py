@@ -107,3 +107,33 @@ def test_fetch_uses_plain_http_when_it_works(monkeypatch):
 
     monkeypatch.setattr(tuki, "_tuki_fetch_browser", browser)
     assert tuki._tuki_fetch_data() == {"packages": [7]}
+
+
+def _real_unlimited(pid, days, price, zone=2366):
+    """An unlimited package as the API sent it on 2026-12-20 (fields trimmed)."""
+    return {"id": pid, "name": f"ליוון {days} ימים", "price": price, "gigaDataByte": 0,
+            "dataByte": 0, "locationZoneId": zone, "validityPeriodDays": days,
+            "packageType": "UNLIMITED", "isFree": False, "dataByteName": None,
+            "dataThrottling": "1024", "dataSliceDataBytes": 3221225472,
+            "dataSliceGigaDataByte": 3.0}
+
+
+def test_real_unlimited_shape_with_speed_note(monkeypatch):
+    assert tuki._tuki_package_gb(_real_unlimited(1, 3, 9.0)) == (None, True)
+    assert tuki._tuki_speed_note(_real_unlimited(1, 3, 9.0)) == "מהירות מלאה ל-3GB, אחר כך 1Mbps"
+    assert tuki._tuki_speed_note({"dataSliceGigaDataByte": 0}) is None
+    data = _data(packages=[_real_unlimited(1, 3, 9.0)],
+                 countries=[{"nameHeb": "יוון", "countryPackagesIds": [1]}])
+    monkeypatch.setattr(tuki, "_tuki_fetch_data", lambda: data)
+    (plan,) = tuki.scrape_tuki_local(None, 4.0)
+    assert plan["plan_name"].replace("\u200f", "") == "יוון – ללא הגבלה – 3 ימים"
+    assert plan["data_gb"] is None
+    assert plan["extras"] == ["יוון", "מהירות מלאה ל-3GB, אחר כך 1Mbps"]
+
+
+def test_zone_unlimited_carries_the_speed_note(monkeypatch):
+    pkg = _real_unlimited(2, 7, 30.0, zone="e")
+    data = _data(packages=[pkg], zones=[{"id": "e", "name": "Europe-multi-IMSI", "countries": ["a", "b"]}])
+    monkeypatch.setattr(tuki, "_tuki_fetch_data", lambda: data)
+    (plan,) = tuki.scrape_tuki_regions(None, 4.0)
+    assert plan["extras"] == ["אירופה", "מהירות מלאה ל-3GB, אחר כך 1Mbps"]

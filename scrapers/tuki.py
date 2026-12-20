@@ -53,6 +53,11 @@ def _tuki_package_gb(pkg):
     for key, val in pkg.items():
         if "unlimit" in str(key).lower() and val not in _TUKI_FALSY:
             return None, True
+    # The real shape, seen on the box 2026-12-20: packageType "UNLIMITED",
+    # gigaDataByte 0, plus a full-speed slice (dataSliceGigaDataByte 3.0) and
+    # the speed after it (dataThrottling "1024" kbps). 281 of 1,014 packages.
+    if str(pkg.get("packageType") or "").strip().upper() == "UNLIMITED":
+        return None, True
     raw = pkg.get("gigaDataByte")
     if _tuki_says_unlimited(raw):
         return None, True
@@ -67,6 +72,31 @@ def _tuki_package_gb(pkg):
     if any(_tuki_says_unlimited(v) for v in pkg.values()):
         return None, True
     return None, False
+
+
+def _tuki_speed_note(pkg):
+    """Fair-use line of an unlimited package: 'מהירות מלאה ל-3GB, אחר כך 1Mbps'.
+
+    Whether the full-speed slice is per day or per package is not stated in
+    the API, so the wording does not say.
+    """
+    try:
+        slice_gb = float(pkg.get("dataSliceGigaDataByte") or 0)
+        kbps = float(pkg.get("dataThrottling") or 0)
+    except (ValueError, TypeError):
+        return None
+    if slice_gb <= 0:
+        return None
+    note = f"\u05de\u05d4\u05d9\u05e8\u05d5\u05ea \u05de\u05dc\u05d0\u05d4 \u05dc-{slice_gb:g}GB"  # מהירות מלאה ל-
+    if kbps > 0:
+        speed = f"{kbps / 1024:g}Mbps" if kbps >= 1024 else f"{kbps:g}kbps"
+        note += f", \u05d0\u05d7\u05e8 \u05db\u05da {speed}"  # , אחר כך
+    return note
+
+
+# Fair-use notes of the zones' unlimited tiers, {(region, None, days): note},
+# filled by _tuki_zone_packages (the zone tables themselves stay {key: usd}).
+_TUKI_ZONE_NOTES = {}
 
 
 def _tuki_log_skipped(skipped, where):
@@ -184,6 +214,7 @@ def _tuki_zone_packages(data):
     out = {}
     unknown = []
     skipped = []
+    notes = {}
     for zone in data.get("zones", []):
         if len(zone.get("countries") or []) < 2 or zone.get("isHide"):
             continue
@@ -212,8 +243,16 @@ def _tuki_zone_packages(data):
                 # speed caps) would share one plan name: keep the cheaper.
                 if key not in tiers or usd < tiers[key]:
                     tiers[key] = usd
+                    if gb is None:
+                        note = _tuki_speed_note(pkg)
+                        if note:
+                            notes[(heb, None, days)] = note
+                        else:
+                            notes.pop((heb, None, days), None)
         if tiers:
             out[heb] = tiers
+    _TUKI_ZONE_NOTES.clear()
+    _TUKI_ZONE_NOTES.update(notes)
     _tuki_log_skipped(skipped, "zones")
     if unknown:
         logger.warning(f"Tuki: unmapped zones {unknown} - add them to TUKI_ZONE_TO_HEBREW")
@@ -245,7 +284,9 @@ def scrape_tuki_global(page, usd_rate):
         tier = "Unlimited" if gb is None else f"{gb:g}GB"
         plans.append(core._make_global_plan(
             "tuki", f"Tuki Global {tier} {days}d", round(usd_val * usd_rate, 2), "USD", usd_val,
-            None if gb is None else float(gb), days, extras=["139 מדינות", "eSIM בלבד"]
+            None if gb is None else float(gb), days,
+            extras=["139 מדינות", "eSIM בלבד"]
+            + ([_TUKI_ZONE_NOTES[("גלובלי", None, days)]] if gb is None and ("גלובלי", None, days) in _TUKI_ZONE_NOTES else [])
         ))
     logger.info(f"Tuki global: {len(plans)} plans")
     return plans
@@ -292,7 +333,9 @@ def scrape_tuki_regions(page, usd_rate):
             plan_name = f"{region_heb} – {_tuki_tier_name(gb)} – {days} ימים"
             all_plans.append(core._make_global_plan(
                 "tuki", plan_name, price_ils, "USD", price_usd,
-                data_gb=gb, days=days, esim=True, extras=[region_heb]
+                data_gb=gb, days=days, esim=True,
+                extras=[region_heb] + ([_TUKI_ZONE_NOTES[(region_heb, None, days)]]
+                                       if gb is None and (region_heb, None, days) in _TUKI_ZONE_NOTES else [])
             ))
     logger.info(f"Tuki regions: {len(all_plans)} plans from {len(regions)} regions ({'API' if live else 'static table'})")
     return all_plans
@@ -360,7 +403,8 @@ def scrape_tuki_local(page, usd_rate):
                 price_ils = round(price_usd * usd_rate, 2)
                 by_name[plan_name] = core._make_global_plan(
                     "tuki", plan_name, price_ils, "USD", price_usd,
-                    data_gb=gb, days=days, esim=True, extras=[country_heb]
+                    data_gb=gb, days=days, esim=True,
+                    extras=[country_heb] + ([note] if gb is None and (note := _tuki_speed_note(pkg)) else [])
                 )
 
         all_plans = list(by_name.values())

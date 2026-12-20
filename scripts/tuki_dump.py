@@ -48,6 +48,23 @@ def main():
     print(f"{len(data.get('countries', []))} countries, {len(data.get('zones', []))} zones, {len(packages)} packages")
     print(f"package fields: {keys}\n")
 
+    # The summary goes first, so a screenshot of the top of the report shows it.
+    rate = 3.7
+    local = tuki.scrape_tuki_local(None, rate)
+    regions = tuki.scrape_tuki_regions(None, rate)
+    glob = tuki.scrape_tuki_global(None, rate)
+    print(f"scraper output at USD={rate}: local {len(local)} "
+          f"({sum(p['data_gb'] is None for p in local)} unlimited), regions {len(regions)} "
+          f"({sum(p['data_gb'] is None for p in regions)} unlimited), global {len(glob)}")
+    for p in [p for p in local + regions + glob if p["data_gb"] is None][:20]:
+        print(f"   {p['plan_name']}  ${p['original_price']}  {p['extras'][1:]}")
+    print()
+    for key in sorted(data):
+        val = data[key]
+        if isinstance(val, list) and key not in ("countries", "zones", "packages"):
+            print(f"== {key}: {len(val)} items; first: {json.dumps(val[0], ensure_ascii=False)[:400] if val else '-'}")
+    print()
+
     unlimited, skipped = [], []
     for p in packages:
         gb, ok = tuki._tuki_package_gb(p)
@@ -75,15 +92,6 @@ def main():
             for pid in c.get("countryPackagesIds", []):
                 print("  ", json.dumps(by_id.get(pid), ensure_ascii=False))
 
-    rate = 3.7
-    local = tuki.scrape_tuki_local(None, rate)
-    regions = tuki.scrape_tuki_regions(None, rate)
-    glob = tuki.scrape_tuki_global(None, rate)
-    print(f"\nscraper output at USD={rate}: local {len(local)} "
-          f"({sum(p['data_gb'] is None for p in local)} unlimited), regions {len(regions)} "
-          f"({sum(p['data_gb'] is None for p in regions)} unlimited), global {len(glob)}")
-    for p in [p for p in local + regions + glob if p["data_gb"] is None][:20]:
-        print(f"   {p['plan_name']}  ${p['original_price']}")
     if args.out:
         sys.stdout.close()
         sys.stdout = sys.__stdout__
