@@ -204,16 +204,56 @@ ESIMIO_SLUG_TO_HEBREW = {
 }
 
 
+def _esimio_page_packages(html):
+    """Fixed-GB `packages` plus the `unlimitedPackages` array of one esim.io page.
+    Until 2026-12 only `packages` was read, so every unlimited package was missed."""
+    return (core._esimo_extract_packages(html)
+            + core._esimo_extract_packages(html, array_key="unlimitedPackages"))
+
+
+def _esimio_unlimited_plan(pkg, dest_heb, usd_rate):
+    price_obj = pkg.get("price") or {}
+    try:
+        price_usd = float(price_obj.get("price") or 0)
+        days = int(pkg.get("duration") or 0)
+        cap_gb = float(pkg.get("data") or 0) / (1024 ** 3)
+    except (TypeError, ValueError):
+        return None
+    unit = str(pkg.get("durationUnit") or "DAY").upper()
+    if price_usd <= 0 or days <= 0 or unit not in ("DAY", "DAYS") \
+            or (price_obj.get("currency") or "USD").upper() != "USD":
+        return None
+    day_unit = "\u05d9\u05d5\u05dd" if days == 1 else "\u05d9\u05de\u05d9\u05dd"  # יום / ימים
+    plan_name = f"{dest_heb} \u2013 \u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4 \u2013 {days} {day_unit}"
+    extras = [dest_heb, "\u05d2\u05dc\u05d9\u05e9\u05d4 \u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4"]  # גלישה ללא הגבלה
+    if cap_gb > 0:
+        cap = f"{cap_gb:g}" if cap_gb == round(cap_gb, 1) else f"{cap_gb:.1f}"
+        # מהירות מלאה ל-<cap>GB ביום, אחר כך מהירות מופחתת
+        extras.append(f"\u05de\u05d4\u05d9\u05e8\u05d5\u05ea \u05de\u05dc\u05d0\u05d4 \u05dc-{cap}GB "
+                      f"\u05d1\u05d9\u05d5\u05dd, \u05d0\u05d7\u05e8 \u05db\u05da "
+                      f"\u05de\u05d4\u05d9\u05e8\u05d5\u05ea \u05de\u05d5\u05e4\u05d7\u05ea\u05ea")
+    return core._make_global_plan(
+        "esimio", plan_name, round(price_usd * usd_rate, 2), "USD", price_usd,
+        None, days, esim=True, extras=extras,
+    )
+
+
 def _esimio_packages_to_plans(pkgs, dest_heb, usd_rate):
     """Convert esim.io RSC `packages` entries to MOCA global plan dicts.
 
     Package shape since the 2026-04 redesign: `data` in bytes, `duration` +
     `durationUnit`, price nested as {"price": 2.2, "currency": "USD", ...}.
-    PAYG/unlimited teasers are skipped \u2014 only fixed-GB packages are comparable.
+    Unlimited packages (the page's separate `unlimitedPackages` array, see
+    _esimio_page_packages) are stored with data_gb=None: their `data` is the DAILY
+    full-speed allowance ("{data} of high-speed unlimited data daily! Speed is
+    throttled ... once the quota is met"), which goes into the extras.
     """
     plans = []
     for pkg in pkgs:
         if pkg.get("isUnlimited"):
+            plan = _esimio_unlimited_plan(pkg, dest_heb, usd_rate)
+            if plan:
+                plans.append(plan)
             continue
         price_obj = pkg.get("price") or {}
         try:
@@ -256,9 +296,7 @@ def scrape_esimio_destinations(_page=None, usd_rate=None):
         usd_rate = core._get_usd_to_ils()
 
     def fetch_one(slug):
-        return core._esimo_extract_packages(
-            core._esimo_fetch(f"https://esim.io/destinations/esim-{slug}")
-        )
+        return _esimio_page_packages(core._esimo_fetch(f"https://esim.io/destinations/esim-{slug}"))
 
     all_plans = []
     empty, failed = 0, 0
@@ -309,9 +347,7 @@ def scrape_esimio_regions(_page=None, usd_rate=None):
         usd_rate = core._get_usd_to_ils()
 
     def fetch_one(slug):
-        return core._esimo_extract_packages(
-            core._esimo_fetch(f"https://esim.io/regions/{slug}")
-        )
+        return _esimio_page_packages(core._esimo_fetch(f"https://esim.io/regions/{slug}"))
 
     all_plans = []
     empty, failed = 0, 0
