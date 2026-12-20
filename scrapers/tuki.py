@@ -84,14 +84,99 @@ def _tuki_tier_name(gb):
     return "\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4" if gb is None else f"{gb:g}GB"
 
 
-def _tuki_fetch_data():
-    """Tuki's whole catalog in one public JSON(P) document: countries, zones, packages."""
-    import urllib.request, json as _json
-    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124"
-    req = urllib.request.Request(_TUKI_API, headers={"User-Agent": ua})
+# Imperva Incapsula (2026-12-20): the catalog API answers a plain HTTP client
+# with 403 - on the box too, not only from the cloud - so every Tuki row
+# stopped updating. Same protection and same fix as pelephone.co.il (Tuki is
+# a Pelephone brand, see _pelephone_session in scrapers/pelephone.py), chosen
+# by the operator on 2026-12-20: a Stealth Playwright session that opens a
+# Tuki page and reads the API from inside it. The plain request is still tried
+# first, so the browser only starts while the block lasts.
+_TUKI_PAGE = "https://www.tuki-esim.co.il/ds/heb/hp/local-packages/united-states/"
+_TUKI_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+# The three Tuki scrapers run in parallel threads and all need the same
+# document: fetch it once per run (one browser launch, not three).
+_TUKI_CACHE_SECONDS = 15 * 60
+_TUKI_CACHE = {"at": 0.0, "data": None}
+import threading as _threading  # noqa: E402
+_TUKI_LOCK = _threading.Lock()
+
+
+def _tuki_parse_raw(raw):
+    """The API body is a JS assignment (datasource.globalsimData={...}) or plain JSON."""
+    import json as _json
+    text = (raw or "").strip()
+    if not text.startswith("{"):
+        if "=" not in text:
+            raise ValueError(f"Tuki API: not JSON ({text[:80]!r})")
+        text = text.split("=", 1)[1].strip().rstrip(";")
+    data = _json.loads(text)
+    if not isinstance(data, dict) or "packages" not in data:
+        raise ValueError("Tuki API: JSON without 'packages'")
+    return data
+
+
+def _tuki_fetch_plain():
+    import urllib.request
+    req = urllib.request.Request(_TUKI_API, headers={"User-Agent": _TUKI_UA})
     raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
-    # Response is a JS assignment: datasource.globalsimData={...}
-    return _json.loads(raw.split("=", 1)[1])
+    return _tuki_parse_raw(raw)
+
+
+def _tuki_fetch_browser():
+    """The catalog read from inside a real (Stealth) browser page on Tuki's own site."""
+    from playwright_stealth import Stealth
+    seen = {}
+
+    def _on_response(resp):
+        if "globalsim/data" in resp.url and "raw" not in seen:
+            try:
+                seen["raw"] = resp.text()
+            except Exception:
+                pass
+
+    with Stealth().use_sync(core.sync_playwright()) as pw:
+        browser = pw.chromium.launch(
+            headless=True, args=["--disable-blink-features=AutomationControlled"])
+        try:
+            ctx = browser.new_context(user_agent=_TUKI_UA, locale="he-IL",
+                                      viewport={"width": 1366, "height": 900})
+            page = ctx.new_page()
+            page.on("response", _on_response)
+            page.goto(_TUKI_PAGE, wait_until="domcontentloaded", timeout=60000)
+            # The page loads the catalog itself; give it (and the Incapsula
+            # check) time, then ask for it from the page if it never came.
+            for _ in range(20):
+                if "raw" in seen:
+                    break
+                page.wait_for_timeout(1000)
+            raw = seen.get("raw")
+            if raw is None or not raw.lstrip().startswith(("{", "datasource")):
+                raw = page.evaluate(
+                    "url => fetch(url, {credentials: 'include'}).then(r => r.text())", _TUKI_API)
+            return _tuki_parse_raw(raw)
+        finally:
+            browser.close()
+
+
+def _tuki_fetch_data():
+    """Tuki's whole catalog in one public JSON(P) document: countries, zones, packages.
+
+    Plain HTTP first; on a block (403 / an Incapsula HTML page) a browser session.
+    Cached for the run so the three Tuki scrapers share one fetch.
+    """
+    import time as _time
+    with _TUKI_LOCK:
+        if _TUKI_CACHE["data"] is not None and _time.time() - _TUKI_CACHE["at"] < _TUKI_CACHE_SECONDS:
+            return _TUKI_CACHE["data"]
+        try:
+            data = _tuki_fetch_plain()
+        except Exception as e:
+            logger.info(f"Tuki API: plain request failed ({e}) - trying the browser session")
+            data = _tuki_fetch_browser()
+            logger.info(f"Tuki API: read through the browser session ({len(data.get('packages', []))} packages)")
+        _TUKI_CACHE.update(at=_time.time(), data=data)
+        return data
 
 
 def _tuki_zone_packages(data):

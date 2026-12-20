@@ -61,3 +61,49 @@ def test_zones_and_global_handle_unlimited(monkeypatch):
     regions = {p["plan_name"].replace("\u200f", ""): p for p in tuki.scrape_tuki_regions(None, 4.0)}
     assert regions["אירופה – ללא הגבלה – 15 ימים"]["data_gb"] is None
     assert regions["גלובלי – 3GB – 30 ימים"]["data_gb"] == 3
+
+
+def test_parse_raw_accepts_js_assignment_and_plain_json():
+    js = 'datasource.globalsimData={"packages": [], "countries": []};'
+    assert tuki._tuki_parse_raw(js) == {"packages": [], "countries": []}
+    assert tuki._tuki_parse_raw('{"packages": [1]}') == {"packages": [1]}
+
+
+def test_parse_raw_rejects_an_incapsula_page():
+    import pytest
+    with pytest.raises(ValueError):
+        tuki._tuki_parse_raw('<html style="height:100%"><head><META NAME="ROBOTS"></head></html>')
+
+
+def _reset_cache(monkeypatch):
+    monkeypatch.setattr(tuki, "_TUKI_CACHE", {"at": 0.0, "data": None})
+
+
+def test_fetch_falls_back_to_the_browser_and_caches(monkeypatch):
+    _reset_cache(monkeypatch)
+    calls = {"plain": 0, "browser": 0}
+
+    def plain():
+        calls["plain"] += 1
+        raise OSError("HTTP Error 403: Forbidden")
+
+    def browser():
+        calls["browser"] += 1
+        return {"packages": [], "countries": [], "zones": []}
+
+    monkeypatch.setattr(tuki, "_tuki_fetch_plain", plain)
+    monkeypatch.setattr(tuki, "_tuki_fetch_browser", browser)
+    assert tuki._tuki_fetch_data()["packages"] == []
+    tuki._tuki_fetch_data()   # second scraper of the same run: served from the cache
+    assert calls == {"plain": 1, "browser": 1}
+
+
+def test_fetch_uses_plain_http_when_it_works(monkeypatch):
+    _reset_cache(monkeypatch)
+    monkeypatch.setattr(tuki, "_tuki_fetch_plain", lambda: {"packages": [7]})
+
+    def browser():
+        raise AssertionError("browser must not start")
+
+    monkeypatch.setattr(tuki, "_tuki_fetch_browser", browser)
+    assert tuki._tuki_fetch_data() == {"packages": [7]}
