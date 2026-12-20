@@ -22,6 +22,7 @@ import {
   ESIMAX_REGION_MAP, ESIMAX_EUROPE_30,
   VENTERRA_REGION_MAP,
   SIMZOL_REGION_MAP,
+  ROAMLESS_REGION_MAP,
 } from './globalCountries'
 
 // Carriers where one plan covers many countries (zone/global plans)
@@ -29,7 +30,7 @@ export const MULTI_COUNTRY_CARRIERS = new Set([
   'travelsim', 'xphone_global', 'simtlv', 'world8', 'airalo', 'airalo_regional',
   'pelephone_global', 'esimo', 'terminalesim', 'gomoworld', 'maya', 'besim',
   'bestconnect', 'seven_g', 'gigsky', 'esimgenius', 'esimax',
-  'venterrasim', 'simzol',
+  'venterrasim', 'simzol', 'roamless',
 ])
 
 const TERMINAL_REGION_MAP = {
@@ -120,6 +121,11 @@ export function getPlanCoverage(plan) {
     // vs the physical 'פלטינום' SIM), so key on the plan_name title.
     const title = name.split(' – ')[0].replace(/\u200f/g, '').trim()
     return SIMZOL_REGION_MAP[title] || null
+  }
+  if (carrier === 'roamless') {
+    // Regional + global bundles (extras[0] = region label) expand to their
+    // coverage list; per-country plans return null → extras[0] equality.
+    return ROAMLESS_REGION_MAP[dest] || null
   }
   if (carrier === 'seven_g') {
     // plan_name first segment is the English region name (e.g. "Asia (12 areas)")

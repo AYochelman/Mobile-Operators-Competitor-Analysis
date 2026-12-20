@@ -90,6 +90,7 @@ export const CARRIER_LOGOS = {
   tuki:             '/logos/tuki.png',
   terminalesim:     '/logos/terminalesim.png',
   gigsky:           '/logos/gigsky.png',
+  roamless:         '/logos/roamless.png',
   esimgenius:       '/logos/esimgenius.png',
   nisim:            '/logos/nisim.png',
   esimax:           '/logos/esimax.png',
