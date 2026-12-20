@@ -167,7 +167,15 @@ def _gaps_between_requests(clock):
     return [b - a for a, b in zip(times, times[1:])]
 
 
+def test_collect_gathers_holafly_only_by_default():
+    # Breeze comes from its API since 2026-12-15; asking its Shopify sources first
+    # starved Holafly (2026-12-19/20).
+    assert sc.ORDER == ("holafly",)
+    assert "breez_country" in sc.SOURCES and "breez_regional" in sc.SOURCES
+
+
 def test_collect_spaces_the_three_listings(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     clock = _Clock()
     monkeypatch.setattr(sc, "_get_page", _shop(clock, {k: [200] for k in sc.ORDER}))
     out = sc.collect(sleep=clock.sleep, clock=clock.now)
@@ -178,6 +186,7 @@ def test_collect_spaces_the_three_listings(monkeypatch):
 
 
 def test_collect_waits_out_a_429_and_never_asks_faster(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     clock = _Clock()
     monkeypatch.setattr(sc, "_get_page", _shop(clock, {
         "holafly": [200], "breez_country": [429, 429, 200], "breez_regional": [200]}))
@@ -188,6 +197,7 @@ def test_collect_waits_out_a_429_and_never_asks_faster(monkeypatch):
 
 
 def test_collect_gives_up_at_the_deadline(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     clock = _Clock()
     monkeypatch.setattr(sc, "_get_page", _shop(clock, {k: [429] for k in sc.ORDER}))
     out = sc.collect(max_minutes=30, sleep=clock.sleep, clock=clock.now)
@@ -199,6 +209,7 @@ def test_collect_gives_up_at_the_deadline(monkeypatch):
 
 
 def test_collect_skips_what_is_already_fresh(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     clock = _Clock()
     _write("holafly", 1, HOLAFLY)
     monkeypatch.setattr(sc, "_get_page", _shop(clock, {k: [200] for k in sc.ORDER}))
@@ -208,6 +219,7 @@ def test_collect_skips_what_is_already_fresh(monkeypatch):
 
 
 def test_collect_asks_for_the_stalest_source_first(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     # The first request of a run is the one that reliably passes, so it goes to the
     # source that has waited longest - a fixed order starved breez_regional for days.
     clock = _Clock()
@@ -220,6 +232,7 @@ def test_collect_asks_for_the_stalest_source_first(monkeypatch):
 
 
 def test_collect_records_each_run(monkeypatch):
+    monkeypatch.setattr(sc, "ORDER", ("holafly", "breez_country", "breez_regional"))   # the ordering logic, on 3 sources
     clock = _Clock()
     monkeypatch.setattr(sc, "_get_page", _shop(clock, {k: [200] for k in sc.ORDER}))
     out = sc.collect(sleep=clock.sleep, clock=clock.now)

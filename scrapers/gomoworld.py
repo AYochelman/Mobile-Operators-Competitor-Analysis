@@ -290,47 +290,155 @@ def _parse_gomoworld_plans(body, country_heb, gbp_rate, usd_rate=None, eur_rate=
     return plans
 
 
-def scrape_gomoworld_global(_page=None, gbp_rate=None):
-    """Scrape GoMoWorld eSIM per-country and regional plans.
+_GOMO_URL = "https://www.gomoworld.com/en/destinations/{slug}"
+_GOMO_KB_PER_GB = 1024 * 1024   # `volume` and promo `value` are in KB
 
-    Prices are read in ILS: the `gmw_currency` cookie is pinned to ILS on the
-    browser context so the quoted currency no longer depends on geo-detection
-    (see `_parse_gomoworld_plans`). `gbp_rate` is only used as the fallback
-    conversion if a page still comes back in GBP.
+
+def _gomoworld_rsc_text(html):
+    """Join the Next.js flight chunks (`self.__next_f.push([1,"..."])`) into one string."""
+    import json as _json
+    parts = re.findall(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', html)
+    out = []
+    for p in parts:
+        try:
+            out.append(_json.loads('"' + p + '"'))
+        except ValueError:
+            continue
+    return "".join(out)
+
+
+def _gomoworld_offers_from_html(html):
+    """Return (offers, promos) from a destination page, or (None, None).
+
+    The site was rebuilt in Next.js (~2026-12-18) and every destination page
+    carries its catalog in the flight data: `"offers":[{id, volume (KB),
+    duration (s), isUnlimited, isActive, populations, pricesByCurrency
+    {ILS: minor units, ...}}]` and `"promos":{offer_id: {type: "extraData",
+    value (KB), isActive, populations}}`. The free trial is a separate
+    `trialOffer` and is not sold, so it is not read.
     """
-    if gbp_rate is None:
-        gbp_rate = core._get_gbp_to_ils()
-    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    all_plans = []
-    success_count = 0
-    with core.sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            headless=True,
-            args=["--disable-blink-features=AutomationControlled"]
-        )
-        context = browser.new_context(user_agent=ua)
-        context.add_cookies([{
-            "name": "gmw_currency", "value": "ILS",
-            "domain": ".gomoworld.com", "path": "/",
-        }])
-        page = context.new_page()
-        for slug, country_heb in GOMOWORLD_SLUG_TO_HEBREW.items():
-            try:
-                page.goto(
-                    f"https://www.gomoworld.com/en/destinations/{slug}",
-                    timeout=25000, wait_until="domcontentloaded"
-                )
-                page.wait_for_timeout(1500)
-                body = page.inner_text("body")
-                plans = _parse_gomoworld_plans(body, country_heb, gbp_rate)
-                if plans:
-                    all_plans.extend(plans)
-                    success_count += 1
-                else:
-                    logger.warning(f"GoMoWorld {slug}: no plans parsed")
-            except Exception as exc:
-                logger.warning(f"GoMoWorld {slug}: {exc}")
+    import json as _json
+    text = _gomoworld_rsc_text(html)
+    dec = _json.JSONDecoder()
+    m = re.search(r'"offers":\[', text)
+    if not m:
+        return None, None
+    try:
+        offers, _ = dec.raw_decode(text, m.end() - 1)
+    except ValueError:
+        return None, None
+    promos = {}
+    m2 = re.search(r'"promos":\{', text[m.end():])
+    if m2:
+        try:
+            promos, _ = dec.raw_decode(text, m.end() + m2.end() - 1)
+        except ValueError:
+            promos = {}
+    return offers, (promos if isinstance(promos, dict) else {})
+
+
+def _gomoworld_public(item):
+    return bool(item.get("isActive", True)) and "public" in (item.get("populations") or ["public"])
+
+
+def _gomoworld_plans_from_offers(offers, promos, country_heb):
+    """Build plan dicts from the page's offers. Prices are the site's own ILS
+    price points (minor units / 100), stored as-is like before the rebuild.
+    The data figure includes an active public "+N GB free" promo, as the
+    page's headline does (the old text parser read that same first figure);
+    the promo is named in the extras."""
+    plans = []
+    for o in offers or []:
+        if not isinstance(o, dict) or not _gomoworld_public(o):
+            continue
+        ils = (o.get("pricesByCurrency") or {}).get("ILS")
+        dur = o.get("duration")
+        if not ils or not dur:
+            continue
+        days = int(round(dur / 86400))
+        price = round(ils / 100.0, 2)
+        extras = [country_heb]
+        if o.get("isUnlimited"):
+            gb, gb_str = None, "\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4"
+            # `volume` on an unlimited offer is the DAILY full-speed allowance; the
+            # page: "{volume}/day before reduced speed" ... "(up to 1 Mbps)".
+            daily = o.get("volume")
+            if daily:
+                d = round(daily / _GOMO_KB_PER_GB, 3)
+                d = int(d) if d == int(d) else d
+                # "מהירות מלאה ל-NGB ביום, אחר כך עד 1Mbps"
+                extras.append(f"\u05de\u05d4\u05d9\u05e8\u05d5\u05ea \u05de\u05dc\u05d0\u05d4 \u05dc-{d}GB "
+                              f"\u05d1\u05d9\u05d5\u05dd, \u05d0\u05d7\u05e8 \u05db\u05da \u05e2\u05d3 1Mbps")
+        else:
+            vol = o.get("volume")
+            if not vol:
                 continue
-        browser.close()
-    logger.info(f"GoMoWorld: {len(all_plans)} plans from {success_count}/{len(GOMOWORLD_SLUG_TO_HEBREW)} destinations")
+            promo = promos.get(o.get("id")) if isinstance(promos, dict) else None
+            extra_kb = 0
+            if (isinstance(promo, dict) and promo.get("type") == "extraData"
+                    and _gomoworld_public(promo) and promo.get("value")):
+                extra_kb = promo["value"]
+            gb = round((vol + extra_kb) / _GOMO_KB_PER_GB, 3)
+            if gb == int(gb):
+                gb = int(gb)
+            gb_str = f"{gb}GB"
+            if extra_kb:
+                bonus = round(extra_kb / _GOMO_KB_PER_GB, 3)
+                bonus = int(bonus) if bonus == int(bonus) else bonus
+                # "כולל NGB מתנה במבצע"
+                extras.append(f"\u05db\u05d5\u05dc\u05dc {bonus}GB \u05de\u05ea\u05e0\u05d4 \u05d1\u05de\u05d1\u05e6\u05e2")
+        plan_name = f"{country_heb} \u2013 {gb_str} \u2013 {days} \u05d9\u05de\u05d9\u05dd"
+        plans.append(core._make_global_plan(
+            "gomoworld", plan_name, price, "ILS", price,
+            data_gb=gb, days=days, esim=True, extras=extras,
+        ))
+    return plans
+
+
+def _gomoworld_fetch(slug):
+    url = _GOMO_URL.format(slug=slug)
+    for attempt in range(2):
+        try:
+            return core._esimo_fetch(url, timeout=30)
+        except Exception as exc:
+            logger.debug(f"GoMoWorld {slug}: {exc}")
+    return None
+
+
+def scrape_gomoworld_global(_page=None, gbp_rate=None):
+    """Scrape GoMoWorld eSIM per-country and regional plans (pure HTTP).
+
+    Since the ~2026-12-18 rebuild every destination page embeds its offers as
+    JSON with a price per currency, so the ILS price is read directly and no
+    browser (or `gmw_currency` cookie) is needed. `gbp_rate` is kept for the
+    caller's signature and is not used.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    all_plans = []
+    ok, no_data, failed = 0, [], []
+
+    def one(item):
+        slug, heb = item
+        html = _gomoworld_fetch(slug)
+        if html is None:
+            return slug, None
+        offers, promos = _gomoworld_offers_from_html(html)
+        if offers is None:
+            return slug, []
+        return slug, _gomoworld_plans_from_offers(offers, promos, heb)
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        for slug, plans in ex.map(one, GOMOWORLD_SLUG_TO_HEBREW.items()):
+            if plans is None:
+                failed.append(slug)
+            elif not plans:
+                no_data.append(slug)
+            else:
+                ok += 1
+                all_plans.extend(plans)
+    if no_data:
+        logger.warning(f"GoMoWorld: no offers on {len(no_data)} page(s), e.g. {no_data[:5]}")
+    if failed:
+        logger.warning(f"GoMoWorld: {len(failed)} page(s) failed to load, e.g. {failed[:5]}")
+    logger.info(f"GoMoWorld: {len(all_plans)} plans from {ok}/{len(GOMOWORLD_SLUG_TO_HEBREW)} destinations")
     return all_plans
