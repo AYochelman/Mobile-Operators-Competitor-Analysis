@@ -385,9 +385,6 @@ def scrape_all_global():
 
     # ── Sequential jobs: share one Playwright browser page ────────────────
     sequential_jobs = [
-        ("scrape_tuki_global",         lambda pg: scrape_tuki_global(pg, usd_rate)),
-        ("scrape_tuki_regions",        lambda pg: scrape_tuki_regions(pg, usd_rate)),
-        ("scrape_tuki_local",          lambda pg: scrape_tuki_local(pg, usd_rate)),
         ("scrape_airalo_global",       lambda pg: scrape_airalo_global(pg, usd_rate)),
         ("scrape_airalo_local",        lambda pg: scrape_airalo_local(pg, usd_rate)),
         ("scrape_airalo_regional",     lambda pg: scrape_airalo_regional(pg, usd_rate)),
@@ -398,6 +395,12 @@ def scrape_all_global():
 
     # ── Parallel jobs: each creates its own browser / HTTP / REST ─────────
     parallel_jobs = [
+        # Tuki: may open its own Stealth browser (Incapsula, 2026-12-20), which
+        # cannot run inside the shared sync_playwright session above. The three
+        # share one cached fetch (scrapers/tuki.py _tuki_fetch_data).
+        ("scrape_tuki_global",         lambda: scrape_tuki_global(None, usd_rate)),
+        ("scrape_tuki_regions",        lambda: scrape_tuki_regions(None, usd_rate)),
+        ("scrape_tuki_local",          lambda: scrape_tuki_local(None, usd_rate)),
         ("scrape_xphone_global",       lambda: scrape_xphone_global()),
         ("scrape_saily_global",        lambda: scrape_saily_global(usd_rate=usd_rate)),
         ("scrape_saily_regions",       lambda: scrape_saily_regions(usd_rate=usd_rate)),

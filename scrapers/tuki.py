@@ -25,20 +25,196 @@ TUKI_ZONE_TO_HEBREW = {
 }
 
 
-def _tuki_fetch_data():
-    """Tuki's whole catalog in one public JSON(P) document: countries, zones, packages."""
-    import urllib.request, json as _json
-    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124"
-    req = urllib.request.Request(_TUKI_API, headers={"User-Agent": ua})
+# Unlimited packages (2026-12-20): Tuki started selling "ללא הגבלה" packages
+# (e.g. United States). Every reader below used to skip a package whose
+# gigaDataByte was not a positive number, so they never reached the DB.
+# The API shape of those packages could not be read from the cloud session
+# (Incapsula), so detection is deliberately strict: an explicit "unlimited"
+# flag field, an "unlimited" word in the data field itself, a >= 9999 GB
+# sentinel (the domestic convention), or - only when there is no data figure
+# at all - an "unlimited" word in the package's own text. Anything else with
+# no data figure is skipped and LOGGED with its fields, so the next scrape on
+# the box shows what the API sends (scripts/tuki_dump.py prints it on demand).
+_TUKI_UNLIMITED_WORDS = ("\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4",  # ללא הגבלה
+                         "\u05d1\u05dc\u05ea\u05d9 \u05de\u05d5\u05d2\u05d1\u05dc",  # בלתי מוגבל
+                         "unlimited", "\u221e")
+_TUKI_FALSY = (None, False, 0, "", "0", "false", "False", "no")
+
+
+def _tuki_says_unlimited(value):
+    return isinstance(value, str) and any(w in value.lower() for w in _TUKI_UNLIMITED_WORDS)
+
+
+def _tuki_package_gb(pkg):
+    """(data_gb, ok) for one API package: GB as a number, None = unlimited.
+
+    ok=False means the package has no usable data figure and must be skipped.
+    """
+    for key, val in pkg.items():
+        if "unlimit" in str(key).lower() and val not in _TUKI_FALSY:
+            return None, True
+    # The real shape, seen on the box 2026-12-20: packageType "UNLIMITED",
+    # gigaDataByte 0, plus a full-speed slice (dataSliceGigaDataByte 3.0) and
+    # the speed after it (dataThrottling "1024" kbps). 281 of 1,014 packages.
+    if str(pkg.get("packageType") or "").strip().upper() == "UNLIMITED":
+        return None, True
+    raw = pkg.get("gigaDataByte")
+    if _tuki_says_unlimited(raw):
+        return None, True
+    try:
+        gb = float(raw or 0)
+    except (ValueError, TypeError):
+        gb = 0.0
+    if gb >= 9999:
+        return None, True
+    if gb > 0:
+        return gb, True
+    if any(_tuki_says_unlimited(v) for v in pkg.values()):
+        return None, True
+    return None, False
+
+
+def _tuki_speed_note(pkg):
+    """Fair-use line of an unlimited package: 'מהירות מלאה ל-3GB, אחר כך 1Mbps'.
+
+    Whether the full-speed slice is per day or per package is not stated in
+    the API, so the wording does not say.
+    """
+    try:
+        slice_gb = float(pkg.get("dataSliceGigaDataByte") or 0)
+        kbps = float(pkg.get("dataThrottling") or 0)
+    except (ValueError, TypeError):
+        return None
+    if slice_gb <= 0:
+        return None
+    note = f"\u05de\u05d4\u05d9\u05e8\u05d5\u05ea \u05de\u05dc\u05d0\u05d4 \u05dc-{slice_gb:g}GB"  # מהירות מלאה ל-
+    if kbps > 0:
+        speed = f"{kbps / 1024:g}Mbps" if kbps >= 1024 else f"{kbps:g}kbps"
+        note += f", \u05d0\u05d7\u05e8 \u05db\u05da {speed}"  # , אחר כך
+    return note
+
+
+# Fair-use notes of the zones' unlimited tiers, {(region, None, days): note},
+# filled by _tuki_zone_packages (the zone tables themselves stay {key: usd}).
+_TUKI_ZONE_NOTES = {}
+
+
+def _tuki_log_skipped(skipped, where):
+    """One warning per run with a sample of the packages that had no data figure."""
+    if not skipped:
+        return
+    import json as _json
+    sample = _json.dumps(skipped[0], ensure_ascii=False)[:600]
+    logger.warning(f"Tuki {where}: skipped {len(skipped)} package(s) with no data figure "
+                   f"(not recognised as unlimited). First one: {sample}")
+
+
+def _tuki_tier_name(gb):
+    """The data part of a plan name: '10GB' or 'ללא הגבלה' (same wording as 7G)."""
+    return "\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4" if gb is None else f"{gb:g}GB"
+
+
+# Imperva Incapsula (2026-12-20): the catalog API answers a plain HTTP client
+# with 403 - on the box too, not only from the cloud - so every Tuki row
+# stopped updating. Same protection and same fix as pelephone.co.il (Tuki is
+# a Pelephone brand, see _pelephone_session in scrapers/pelephone.py), chosen
+# by the operator on 2026-12-20: a Stealth Playwright session that opens a
+# Tuki page and reads the API from inside it. The plain request is still tried
+# first, so the browser only starts while the block lasts.
+_TUKI_PAGE = "https://www.tuki-esim.co.il/ds/heb/hp/local-packages/united-states/"
+_TUKI_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+# The three Tuki scrapers run in parallel threads and all need the same
+# document: fetch it once per run (one browser launch, not three).
+_TUKI_CACHE_SECONDS = 15 * 60
+_TUKI_CACHE = {"at": 0.0, "data": None}
+import threading as _threading  # noqa: E402
+_TUKI_LOCK = _threading.Lock()
+
+
+def _tuki_parse_raw(raw):
+    """The API body is a JS assignment (datasource.globalsimData={...}) or plain JSON."""
+    import json as _json
+    text = (raw or "").strip()
+    if not text.startswith("{"):
+        if "=" not in text:
+            raise ValueError(f"Tuki API: not JSON ({text[:80]!r})")
+        text = text.split("=", 1)[1].strip().rstrip(";")
+    data = _json.loads(text)
+    if not isinstance(data, dict) or "packages" not in data:
+        raise ValueError("Tuki API: JSON without 'packages'")
+    return data
+
+
+def _tuki_fetch_plain():
+    import urllib.request
+    req = urllib.request.Request(_TUKI_API, headers={"User-Agent": _TUKI_UA})
     raw = urllib.request.urlopen(req, timeout=30).read().decode("utf-8")
-    # Response is a JS assignment: datasource.globalsimData={...}
-    return _json.loads(raw.split("=", 1)[1])
+    return _tuki_parse_raw(raw)
+
+
+def _tuki_fetch_browser():
+    """The catalog read from inside a real (Stealth) browser page on Tuki's own site."""
+    from playwright_stealth import Stealth
+    seen = {}
+
+    def _on_response(resp):
+        if "globalsim/data" in resp.url and "raw" not in seen:
+            try:
+                seen["raw"] = resp.text()
+            except Exception:
+                pass
+
+    with Stealth().use_sync(core.sync_playwright()) as pw:
+        browser = pw.chromium.launch(
+            headless=True, args=["--disable-blink-features=AutomationControlled"])
+        try:
+            ctx = browser.new_context(user_agent=_TUKI_UA, locale="he-IL",
+                                      viewport={"width": 1366, "height": 900})
+            page = ctx.new_page()
+            page.on("response", _on_response)
+            page.goto(_TUKI_PAGE, wait_until="domcontentloaded", timeout=60000)
+            # The page loads the catalog itself; give it (and the Incapsula
+            # check) time, then ask for it from the page if it never came.
+            for _ in range(20):
+                if "raw" in seen:
+                    break
+                page.wait_for_timeout(1000)
+            raw = seen.get("raw")
+            if raw is None or not raw.lstrip().startswith(("{", "datasource")):
+                raw = page.evaluate(
+                    "url => fetch(url, {credentials: 'include'}).then(r => r.text())", _TUKI_API)
+            return _tuki_parse_raw(raw)
+        finally:
+            browser.close()
+
+
+def _tuki_fetch_data():
+    """Tuki's whole catalog in one public JSON(P) document: countries, zones, packages.
+
+    Plain HTTP first; on a block (403 / an Incapsula HTML page) a browser session.
+    Cached for the run so the three Tuki scrapers share one fetch.
+    """
+    import time as _time
+    with _TUKI_LOCK:
+        if _TUKI_CACHE["data"] is not None and _time.time() - _TUKI_CACHE["at"] < _TUKI_CACHE_SECONDS:
+            return _TUKI_CACHE["data"]
+        try:
+            data = _tuki_fetch_plain()
+        except Exception as e:
+            logger.info(f"Tuki API: plain request failed ({e}) - trying the browser session")
+            data = _tuki_fetch_browser()
+            logger.info(f"Tuki API: read through the browser session ({len(data.get('packages', []))} packages)")
+        _TUKI_CACHE.update(at=_time.time(), data=data)
+        return data
 
 
 def _tuki_zone_packages(data):
     """{Hebrew region: {(gb, days): usd}} for the multi-country zones of the API."""
     out = {}
     unknown = []
+    skipped = []
+    notes = {}
     for zone in data.get("zones", []):
         if len(zone.get("countries") or []) < 2 or zone.get("isHide"):
             continue
@@ -50,16 +226,34 @@ def _tuki_zone_packages(data):
         for pkg in data.get("packages", []):
             if pkg.get("locationZoneId") != zone.get("id"):
                 continue
+            gb, ok = _tuki_package_gb(pkg)
             try:
-                gb = float(pkg.get("gigaDataByte") or 0)
                 days = int(pkg.get("validityPeriodDays") or 0)
                 usd = float(pkg.get("price") or 0)
             except (ValueError, TypeError):
                 continue
-            if gb > 0 and days > 0 and usd > 0:
-                tiers[(int(gb) if gb == int(gb) else gb, days)] = usd
+            if not ok:
+                skipped.append(pkg)
+                continue
+            if days > 0 and usd > 0:
+                if gb is not None and gb == int(gb):
+                    gb = int(gb)
+                key = (gb, days)
+                # Two unlimited packages of the same length (e.g. different
+                # speed caps) would share one plan name: keep the cheaper.
+                if key not in tiers or usd < tiers[key]:
+                    tiers[key] = usd
+                    if gb is None:
+                        note = _tuki_speed_note(pkg)
+                        if note:
+                            notes[(heb, None, days)] = note
+                        else:
+                            notes.pop((heb, None, days), None)
         if tiers:
             out[heb] = tiers
+    _TUKI_ZONE_NOTES.clear()
+    _TUKI_ZONE_NOTES.update(notes)
+    _tuki_log_skipped(skipped, "zones")
     if unknown:
         logger.warning(f"Tuki: unmapped zones {unknown} - add them to TUKI_ZONE_TO_HEBREW")
     return out
@@ -87,9 +281,12 @@ def scrape_tuki_global(page, usd_rate):
     regions, _live = _tuki_regions_live()
     plans = []
     for (gb, days), usd_val in regions.get("גלובלי", {}).items():  # גלובלי
+        tier = "Unlimited" if gb is None else f"{gb:g}GB"
         plans.append(core._make_global_plan(
-            "tuki", f"Tuki Global {gb:g}GB {days}d", round(usd_val * usd_rate, 2), "USD", usd_val,
-            float(gb), days, extras=["139 מדינות", "eSIM בלבד"]
+            "tuki", f"Tuki Global {tier} {days}d", round(usd_val * usd_rate, 2), "USD", usd_val,
+            None if gb is None else float(gb), days,
+            extras=["139 מדינות", "eSIM בלבד"]
+            + ([_TUKI_ZONE_NOTES[("גלובלי", None, days)]] if gb is None and ("גלובלי", None, days) in _TUKI_ZONE_NOTES else [])
         ))
     logger.info(f"Tuki global: {len(plans)} plans")
     return plans
@@ -133,10 +330,12 @@ def scrape_tuki_regions(page, usd_rate):
     for region_heb, plans_data in regions.items():
         for (gb, days), price_usd in plans_data.items():
             price_ils = round(price_usd * usd_rate, 2)
-            plan_name = f"{region_heb} – {gb:g}GB – {days} ימים"
+            plan_name = f"{region_heb} – {_tuki_tier_name(gb)} – {days} ימים"
             all_plans.append(core._make_global_plan(
                 "tuki", plan_name, price_ils, "USD", price_usd,
-                data_gb=gb, days=days, esim=True, extras=[region_heb]
+                data_gb=gb, days=days, esim=True,
+                extras=[region_heb] + ([_TUKI_ZONE_NOTES[(region_heb, None, days)]]
+                                       if gb is None and (region_heb, None, days) in _TUKI_ZONE_NOTES else [])
             ))
     logger.info(f"Tuki regions: {len(all_plans)} plans from {len(regions)} regions ({'API' if live else 'static table'})")
     return all_plans
@@ -154,6 +353,8 @@ def scrape_tuki_local(page, usd_rate):
 
         # Build package lookup by id
         pkg_by_id = {p["id"]: p for p in packages}
+        by_name = {}
+        skipped = []
 
         # Normalize country names to match other providers
         _tuki_name_fix = {
@@ -179,23 +380,38 @@ def scrape_tuki_local(page, usd_rate):
                 pkg = pkg_by_id.get(pid)
                 if not pkg:
                     continue
+                gb, ok = _tuki_package_gb(pkg)
                 try:
-                    gb = float(pkg.get("gigaDataByte", 0))
                     days = int(pkg.get("validityPeriodDays", 30))
                     price_usd = float(pkg.get("price", 0))
                 except (ValueError, TypeError):
                     continue
-                if gb <= 0 or price_usd <= 0:
+                if not ok:
+                    skipped.append(pkg)
+                    continue
+                if price_usd <= 0:
                     continue
 
+                if gb is None:
+                    tier = _tuki_tier_name(None)
+                else:
+                    tier = f"{int(gb)}GB"   # unchanged key format for the GB tiers
+                plan_name = f"{country_heb} \u2013 {tier} \u2013 {days} \u05d9\u05de\u05d9\u05dd"
+                prev = by_name.get(plan_name)
+                if prev is not None and prev["original_price"] <= price_usd:
+                    continue  # same name twice (e.g. two unlimited speed caps): keep the cheaper
                 price_ils = round(price_usd * usd_rate, 2)
-                plan_name = f"{country_heb} \u2013 {int(gb)}GB \u2013 {days} \u05d9\u05de\u05d9\u05dd"
-                all_plans.append(core._make_global_plan(
+                by_name[plan_name] = core._make_global_plan(
                     "tuki", plan_name, price_ils, "USD", price_usd,
-                    data_gb=gb, days=days, esim=True, extras=[country_heb]
-                ))
+                    data_gb=gb, days=days, esim=True,
+                    extras=[country_heb] + ([note] if gb is None and (note := _tuki_speed_note(pkg)) else [])
+                )
 
-        logger.info(f"Tuki local: {len(all_plans)} per-country plans from {len(countries)} countries")
+        all_plans = list(by_name.values())
+        _tuki_log_skipped(skipped, "local")
+        unlimited = sum(1 for p in all_plans if p["data_gb"] is None)
+        logger.info(f"Tuki local: {len(all_plans)} per-country plans ({unlimited} unlimited) "
+                    f"from {len(countries)} countries")
     except Exception as e:
         logger.error(f"Tuki local API failed: {e}", exc_info=True)
 

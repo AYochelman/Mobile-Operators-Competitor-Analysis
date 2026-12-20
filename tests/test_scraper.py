@@ -167,8 +167,9 @@ def test_scrape_all_global_merges_parallel_and_sequential(monkeypatch):
     carriers = {p["carrier"] for p in plans}
 
     # A representative of each group must be present → both groups were merged.
-    assert "scrape_tuki_global" in carriers    # sequential (shared-page) job
+    assert "scrape_airalo_global" in carriers  # sequential (shared-page) job
     assert "scrape_saily_global" in carriers   # parallel (self-contained) job
+    assert "scrape_tuki_global" in carriers    # parallel since 2026-12-20 (own browser)
     # Both groups together contribute many jobs; the exact count tracks the live
     # roster, so assert a robust lower bound instead of a brittle equality.
     assert len(plans) >= 20
