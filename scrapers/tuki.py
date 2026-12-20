@@ -25,6 +25,65 @@ TUKI_ZONE_TO_HEBREW = {
 }
 
 
+# Unlimited packages (2026-12-20): Tuki started selling "ללא הגבלה" packages
+# (e.g. United States). Every reader below used to skip a package whose
+# gigaDataByte was not a positive number, so they never reached the DB.
+# The API shape of those packages could not be read from the cloud session
+# (Incapsula), so detection is deliberately strict: an explicit "unlimited"
+# flag field, an "unlimited" word in the data field itself, a >= 9999 GB
+# sentinel (the domestic convention), or - only when there is no data figure
+# at all - an "unlimited" word in the package's own text. Anything else with
+# no data figure is skipped and LOGGED with its fields, so the next scrape on
+# the box shows what the API sends (scripts/tuki_dump.py prints it on demand).
+_TUKI_UNLIMITED_WORDS = ("\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4",  # ללא הגבלה
+                         "\u05d1\u05dc\u05ea\u05d9 \u05de\u05d5\u05d2\u05d1\u05dc",  # בלתי מוגבל
+                         "unlimited", "\u221e")
+_TUKI_FALSY = (None, False, 0, "", "0", "false", "False", "no")
+
+
+def _tuki_says_unlimited(value):
+    return isinstance(value, str) and any(w in value.lower() for w in _TUKI_UNLIMITED_WORDS)
+
+
+def _tuki_package_gb(pkg):
+    """(data_gb, ok) for one API package: GB as a number, None = unlimited.
+
+    ok=False means the package has no usable data figure and must be skipped.
+    """
+    for key, val in pkg.items():
+        if "unlimit" in str(key).lower() and val not in _TUKI_FALSY:
+            return None, True
+    raw = pkg.get("gigaDataByte")
+    if _tuki_says_unlimited(raw):
+        return None, True
+    try:
+        gb = float(raw or 0)
+    except (ValueError, TypeError):
+        gb = 0.0
+    if gb >= 9999:
+        return None, True
+    if gb > 0:
+        return gb, True
+    if any(_tuki_says_unlimited(v) for v in pkg.values()):
+        return None, True
+    return None, False
+
+
+def _tuki_log_skipped(skipped, where):
+    """One warning per run with a sample of the packages that had no data figure."""
+    if not skipped:
+        return
+    import json as _json
+    sample = _json.dumps(skipped[0], ensure_ascii=False)[:600]
+    logger.warning(f"Tuki {where}: skipped {len(skipped)} package(s) with no data figure "
+                   f"(not recognised as unlimited). First one: {sample}")
+
+
+def _tuki_tier_name(gb):
+    """The data part of a plan name: '10GB' or 'ללא הגבלה' (same wording as 7G)."""
+    return "\u05dc\u05dc\u05d0 \u05d4\u05d2\u05d1\u05dc\u05d4" if gb is None else f"{gb:g}GB"
+
+
 def _tuki_fetch_data():
     """Tuki's whole catalog in one public JSON(P) document: countries, zones, packages."""
     import urllib.request, json as _json
@@ -39,6 +98,7 @@ def _tuki_zone_packages(data):
     """{Hebrew region: {(gb, days): usd}} for the multi-country zones of the API."""
     out = {}
     unknown = []
+    skipped = []
     for zone in data.get("zones", []):
         if len(zone.get("countries") or []) < 2 or zone.get("isHide"):
             continue
@@ -50,16 +110,26 @@ def _tuki_zone_packages(data):
         for pkg in data.get("packages", []):
             if pkg.get("locationZoneId") != zone.get("id"):
                 continue
+            gb, ok = _tuki_package_gb(pkg)
             try:
-                gb = float(pkg.get("gigaDataByte") or 0)
                 days = int(pkg.get("validityPeriodDays") or 0)
                 usd = float(pkg.get("price") or 0)
             except (ValueError, TypeError):
                 continue
-            if gb > 0 and days > 0 and usd > 0:
-                tiers[(int(gb) if gb == int(gb) else gb, days)] = usd
+            if not ok:
+                skipped.append(pkg)
+                continue
+            if days > 0 and usd > 0:
+                if gb is not None and gb == int(gb):
+                    gb = int(gb)
+                key = (gb, days)
+                # Two unlimited packages of the same length (e.g. different
+                # speed caps) would share one plan name: keep the cheaper.
+                if key not in tiers or usd < tiers[key]:
+                    tiers[key] = usd
         if tiers:
             out[heb] = tiers
+    _tuki_log_skipped(skipped, "zones")
     if unknown:
         logger.warning(f"Tuki: unmapped zones {unknown} - add them to TUKI_ZONE_TO_HEBREW")
     return out
@@ -87,9 +157,10 @@ def scrape_tuki_global(page, usd_rate):
     regions, _live = _tuki_regions_live()
     plans = []
     for (gb, days), usd_val in regions.get("גלובלי", {}).items():  # גלובלי
+        tier = "Unlimited" if gb is None else f"{gb:g}GB"
         plans.append(core._make_global_plan(
-            "tuki", f"Tuki Global {gb:g}GB {days}d", round(usd_val * usd_rate, 2), "USD", usd_val,
-            float(gb), days, extras=["139 מדינות", "eSIM בלבד"]
+            "tuki", f"Tuki Global {tier} {days}d", round(usd_val * usd_rate, 2), "USD", usd_val,
+            None if gb is None else float(gb), days, extras=["139 מדינות", "eSIM בלבד"]
         ))
     logger.info(f"Tuki global: {len(plans)} plans")
     return plans
@@ -133,7 +204,7 @@ def scrape_tuki_regions(page, usd_rate):
     for region_heb, plans_data in regions.items():
         for (gb, days), price_usd in plans_data.items():
             price_ils = round(price_usd * usd_rate, 2)
-            plan_name = f"{region_heb} – {gb:g}GB – {days} ימים"
+            plan_name = f"{region_heb} – {_tuki_tier_name(gb)} – {days} ימים"
             all_plans.append(core._make_global_plan(
                 "tuki", plan_name, price_ils, "USD", price_usd,
                 data_gb=gb, days=days, esim=True, extras=[region_heb]
@@ -154,6 +225,8 @@ def scrape_tuki_local(page, usd_rate):
 
         # Build package lookup by id
         pkg_by_id = {p["id"]: p for p in packages}
+        by_name = {}
+        skipped = []
 
         # Normalize country names to match other providers
         _tuki_name_fix = {
@@ -179,23 +252,37 @@ def scrape_tuki_local(page, usd_rate):
                 pkg = pkg_by_id.get(pid)
                 if not pkg:
                     continue
+                gb, ok = _tuki_package_gb(pkg)
                 try:
-                    gb = float(pkg.get("gigaDataByte", 0))
                     days = int(pkg.get("validityPeriodDays", 30))
                     price_usd = float(pkg.get("price", 0))
                 except (ValueError, TypeError):
                     continue
-                if gb <= 0 or price_usd <= 0:
+                if not ok:
+                    skipped.append(pkg)
+                    continue
+                if price_usd <= 0:
                     continue
 
+                if gb is None:
+                    tier = _tuki_tier_name(None)
+                else:
+                    tier = f"{int(gb)}GB"   # unchanged key format for the GB tiers
+                plan_name = f"{country_heb} \u2013 {tier} \u2013 {days} \u05d9\u05de\u05d9\u05dd"
+                prev = by_name.get(plan_name)
+                if prev is not None and prev["original_price"] <= price_usd:
+                    continue  # same name twice (e.g. two unlimited speed caps): keep the cheaper
                 price_ils = round(price_usd * usd_rate, 2)
-                plan_name = f"{country_heb} \u2013 {int(gb)}GB \u2013 {days} \u05d9\u05de\u05d9\u05dd"
-                all_plans.append(core._make_global_plan(
+                by_name[plan_name] = core._make_global_plan(
                     "tuki", plan_name, price_ils, "USD", price_usd,
                     data_gb=gb, days=days, esim=True, extras=[country_heb]
-                ))
+                )
 
-        logger.info(f"Tuki local: {len(all_plans)} per-country plans from {len(countries)} countries")
+        all_plans = list(by_name.values())
+        _tuki_log_skipped(skipped, "local")
+        unlimited = sum(1 for p in all_plans if p["data_gb"] is None)
+        logger.info(f"Tuki local: {len(all_plans)} per-country plans ({unlimited} unlimited) "
+                    f"from {len(countries)} countries")
     except Exception as e:
         logger.error(f"Tuki local API failed: {e}", exc_info=True)
 
