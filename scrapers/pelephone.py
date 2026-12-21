@@ -10,73 +10,141 @@ import re
 logger = core.logger
 
 
-def scrape_pelephone(page):
-    page.goto(
-        "https://www.pelephone.co.il/ds/heb/packages/mobile-packages/join-pelephone-online/",
-        timeout=30000, wait_until="networkidle"
-    )
-    page.wait_for_selector(".border_5 .item", timeout=15000)
+_PELE_JOIN_URL = "https://www.pelephone.co.il/ds/heb/packages/mobile-packages/join-pelephone-online/"
+_PELE_MORE_INFO = "/ds/heb/packages/mobile-packages/join-pelephone-online/more-info/?pid="
 
-    # Extract pid→PDF map: each card has a popup link with a pid, and its more-info page has a PDF
-    pelephone_urls = {}
-    try:
-        pid_map = page.evaluate("""() => {
-            const result = {};
-            document.querySelectorAll('.border_5 .item').forEach(card => {
-                const nameEl = card.querySelector('.superlative');
-                if (!nameEl) return;
-                const name = nameEl.innerText.trim();
-                // Find the popup link — href contains showPopupIframe with pid=NNN
-                for (const a of card.querySelectorAll('a[href*="pid="]')) {
-                    const m = a.href.match(/pid=([\\d]+)/);
-                    if (m) { result[name] = m[1]; break; }
-                }
-            });
-            return result;
-        }""")
-        # Fetch all more-info pages in parallel to get PDF URLs
-        if pid_map:
-            pdf_map = page.evaluate("""async (pidMap) => {
-                const entries = Object.entries(pidMap);
-                const fetches = entries.map(([name, pid]) =>
-                    fetch('/ds/heb/packages/mobile-packages/join-pelephone-online/more-info/?pid=' + pid)
-                        .then(r => r.text())
-                        .then(html => {
-                            const m = html.match(/https?:\\/\\/[^\\s"'<>]+\\.pdf/);
-                            return [name, m ? m[0] : null];
-                        })
-                        .catch(() => [name, null])
-                );
-                return Object.fromEntries(await Promise.all(fetches));
-            }""", pid_map)
-            pelephone_urls = {k: v for k, v in pdf_map.items() if v}
-    except Exception as exc:
-        logger.warning(f"scrape_pelephone: failed to fetch terms URLs: {exc}")
+# The plan's official name is the heading of its "למידע נוסף" page, right before
+# "עיקרי התוכנית" (e.g. "5G Max 2000GB NEXT Plus", "400GB Next"). The page text
+# starts with skip links and an inline <style> block, hence the cut at the last "}".
+_PELE_TITLE_RE = re.compile(r"([^{}]{2,90}?)\s*עיקרי התוכנית")
+# A "shadow" card (צל) sits in the same grid as the live ones, with the same headline
+# as a live plan but an older price; Pelephone marks it only in the card's analytics
+# label ('2000GB 5G MAX צל'). Found 2026-12-21: it was stored as the 2000GB price.
+_PELE_SHADOW_RE = re.compile(r"\sצל'")
 
-    plans = []
-    for card in page.query_selector_all(".border_5 .item"):
-        name_el  = card.query_selector(".superlative")
-        price_el = card.query_selector(".c")
-        gb_el    = card.query_selector(".only_gb")
-        inc_texts = list(dict.fromkeys(
-            s.inner_text().strip()
-            for s in card.query_selector_all(".mid_white .inc span > span")
-            if s.inner_text().strip()
-        ))
-        free_el = card.query_selector(".free_apps span")
-        if free_el:
-            fa = free_el.inner_text().strip()
-            if fa and fa not in inc_texts:
-                inc_texts.append(fa)
-        extras = inc_texts
-        name  = name_el.inner_text().strip() if name_el else "לא ידוע"
-        price = core._parse_price(price_el.inner_text()) if price_el else None
-        gb    = core._parse_gb(gb_el.inner_text())       if gb_el    else None
-        if name and name != "לא ידוע":
-            plans.append({"carrier": "pelephone", "plan_name": name, "price": price,
-                          "data_gb": gb, "minutes": None, "extras": extras,
-                          "url": pelephone_urls.get(name)})
+
+def _pele_clean_title(title):
+    """A more-info <h1> -> plan name, or None if it is not a plan title."""
+    title = re.sub(r"[\s\u200b]+", " ", title or "").strip()
+    # A real title always names the data volume; anything else is page chrome.
+    if not re.search(r"\d+\s*GB", title, re.I) or len(title) > 60:
+        return None
+    return title
+
+
+def _pele_title_from_info(text):
+    """Fallback: the words right before "עיקרי התוכנית" in the page text."""
+    m = _PELE_TITLE_RE.search(text or "")
+    if not m:
+        return None
+    words = re.sub(r"\s+", " ", m.group(1)).strip().split(" ")
+    # the skip links run straight into the title; keep the trailing words that hold the GB
+    for i in range(len(words)):
+        cand = _pele_clean_title(" ".join(words[i:]))
+        if cand and not re.search(r"[\u0590-\u05ff]", cand):
+            return cand
+    return None
+
+
+def _pele_card_lines(inc_groups):
+    """`.inc > span` groups (each a list of text lines) -> extras.
+
+    A roaming group arrives as lines ['חו"ל כלול', '3GB גלישה בחו"ל', '40 דקות ו SMS'];
+    it is kept as ONE extra so its minutes are never read as domestic minutes."""
+    extras = []
+    for lines in inc_groups:
+        lines = [re.sub(r"[\s\u200b]+", " ", l).strip() for l in lines]
+        lines = [l for l in lines if l]
+        if not lines:
+            continue
+        if len(lines) > 1 and 'חו"ל' in lines[0]:
+            extras.append(f"{lines[0]}: " + ", ".join(lines[1:]))
+        else:
+            extras.append(" ".join(lines))
+    return list(dict.fromkeys(extras))
+
+
+def _pele_minutes(extras):
+    for e in extras:
+        if "דקות" in e and 'חו"ל' not in e:
+            return core._parse_minutes(e)
+    return None
+
+
+def _build_pelephone_plans(cards):
+    """Card dicts read from the page -> plan dicts. Pure, for tests.
+
+    Each card: {superlative, gb, price, inc: [[lines]], free_apps, shadow, info, pdf}."""
+    plans, seen = [], set()
+    for c in cards:
+        gb = core._parse_gb(c.get("gb") or "")
+        price = core._parse_price(c.get("price") or "")
+        if c.get("shadow"):
+            logger.info(f"scrape_pelephone: skipped shadow card {c.get('gb')} @ {c.get('price')}")
+            continue
+        if price is None or gb is None:
+            continue
+        name = (_pele_clean_title(c.get("title"))
+                or _pele_title_from_info(c.get("info"))
+                or (c.get("superlative") or "").strip()
+                or f"{int(gb) if float(gb).is_integer() else gb}GB")
+        if name in seen:
+            logger.warning(f"scrape_pelephone: duplicate plan name {name!r} ({price}), keeping the first card")
+            continue
+        seen.add(name)
+        extras = _pele_card_lines(c.get("inc") or [])
+        fa = (c.get("free_apps") or "").strip()
+        if fa and fa not in extras:
+            extras.append(fa)
+        plans.append({"carrier": "pelephone", "plan_name": name, "price": price,
+                      "data_gb": gb, "minutes": _pele_minutes(extras), "extras": extras,
+                      "url": c.get("pdf")})
     return plans
+
+
+def scrape_pelephone(page):
+    # domcontentloaded + selector wait: networkidle keeps breaking on carrier sites.
+    page.goto(_PELE_JOIN_URL, timeout=45000, wait_until="domcontentloaded")
+    page.wait_for_selector(".border_5 .item .price_line", timeout=20000)
+    page.wait_for_timeout(1500)
+    cards = page.evaluate("""async (moreInfo) => {
+        const txt = el => el ? el.innerText.trim() : null;
+        const cards = Array.from(document.querySelectorAll('.border_5 .item')).map(card => {
+            let pid = null;
+            for (const a of card.querySelectorAll('a[href*="pid="]')) {
+                const m = a.href.match(/pid=(\\d+)/);
+                if (m) { pid = m[1]; break; }
+            }
+            const onclicks = Array.from(card.querySelectorAll('[onclick]'))
+                .map(a => a.getAttribute('onclick') || '').join(' ');
+            return {
+                pid,
+                superlative: txt(card.querySelector('.superlative')),
+                gb: txt(card.querySelector('.only_gb')),
+                price: txt(card.querySelector('.price_line .c')),
+                inc: Array.from(card.querySelectorAll('.mid_white .inc > span')).map(g => {
+                    const inner = g.querySelector(':scope > span') || g;
+                    return inner.innerText.split('\\n');
+                }),
+                free_apps: txt(card.querySelector('.free_apps span')),
+                onclicks,
+            };
+        });
+        await Promise.all(cards.map(c => !c.pid ? null :
+            fetch(moreInfo + c.pid).then(r => r.text()).then(html => {
+                const m = html.match(/https?:\\/\\/[^\\s"'<>]+\\.pdf/);
+                c.pdf = m ? m[0] : null;
+                const d = new DOMParser().parseFromString(html, 'text/html');
+                d.querySelectorAll('style,script').forEach(n => n.remove());
+                const h1 = d.querySelector('h1');
+                c.title = h1 ? h1.innerText.trim() : null;
+                c.info = (d.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 600);
+            }).catch(() => null)));
+        return cards;
+    }""", _PELE_MORE_INFO)
+    for c in cards:
+        c["shadow"] = bool(_PELE_SHADOW_RE.search(c.get("onclicks") or ""))
+    return _build_pelephone_plans(cards)
 
 
 # Pelephone roaming terms: each card's "מידע נוסף" modal (more-info/?socId=<id>) embeds the
