@@ -415,12 +415,13 @@ DEALS = [
     },
     {
         "provider_id": "roamless", "display_name": "Roamless", "category": "global",
-        "outreach_status": "not_contacted",
-        "contact": "roamless.com/partnerships/affiliates (תוכנית שותפים ב-Impact)",
-        "agreement_status": "none",
+        "outreach_status": "contacted", "outreach_last_at": "2026-12-21",
+        "contact": "roamless.com/partnerships/affiliates (תוכנית שותפים ב-Impact)", "program_network": "Impact",
+        "agreement_status": "none", "commission_pct": 15,
+        "commission_note": "15% לפי דף ההצטרפות ב-Impact. התנאים המלאים (משך עוגייה, הגבלות) יופיעו בחוזה כשיאשרו.",
         "coupon_note": "אין קופון שלנו. באתר: WEB101 = 10% הנחה ברכישה ראשונה (קוד ציבורי של הספק).",
         "has_tracking_link": False, "priority": "med",
-        "next_actions": "להגיש בקשה לתוכנית השותפים שלהם ב-Impact (יש לנו חשבון): app.impact.com/campaign-promo-signup/Roamless-eSIM-Travel-Internet-and-Calls.brand. אחרי אישור - לחווט לינק מעקב (affiliate-link-wiring).",
+        "next_actions": "בקשה הוגשה ב-Impact 21/12 (acct 7205658), ממתינה לאישור. אחרי אישור: לבדוק בחוזה את התנאים, ליצור לינק מעקב ב-Impact (Create a link) ולחווט אותו (affiliate-link-wiring), ולבקש קופון MOCA.",
         "notes": "ספק נסרק (נוסף 20/12/2026): ~1,900 חבילות, ~180 מדינות + 8 חבילות אזוריות/גלובליות (אירופה, אסיה ואוקיאניה, אפריקה, המזרח התיכון, צפון אמריקה, אמריקה הלטינית, קריביים, גלובלי). סריקת HTTP טהורה מ-API ציבורי אחד (api.roamless.com default-destinations), מחירים בדולר. חבילות Data Plan ל-30 יום + Unlimited במחיר יומי (3GB ביום במהירות מלאה ואז 1Mbps), נשמרים 1/3/5/7/10/15/20/30 ימים. מודל Pay as You Go (קרדיטים לפי GB) לא נקלט.",
     },
     {
