@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLanguage'
 import { useAgentDeskData, matchCompetitorPlans, planFitsClaim, counterOffers, talkingPoints, callScript, OBJECTIONS, measuredSpeedRows, speedVerdict } from '../hooks/useAgentDeskData'
@@ -648,6 +648,7 @@ function SpeedVerdict({ verdict, tt }) {
 function MeasuredSpeedCard({ ours, theirs, tt }) {
   const [address, setAddress] = useState('')
   const [state, setState] = useState(null)   // { loading } | { result } | { error }
+  const inputRef = useRef(null)
   const rows = useMemo(() => measuredSpeedRows(state?.result, ours, theirs), [state, ours, theirs])
   const verdict = useMemo(() => speedVerdict(rows), [rows])
 
@@ -661,6 +662,14 @@ function MeasuredSpeedCard({ ours, theirs, tt }) {
       .catch((err) => setState((s) => (s?.q === q ? { error: err.message || 'failed', q } : s)))
   }
 
+  // Back to the empty card, ready for the next customer. A check still in
+  // flight is dropped: its handlers only write while state.q is their query.
+  const reset = () => {
+    setAddress('')
+    setState(null)
+    inputRef.current?.focus()
+  }
+
   const r = state?.result
   const known = state?.error && SPEED_ERRORS[state.error]
   return (
@@ -670,11 +679,15 @@ function MeasuredSpeedCard({ ours, theirs, tt }) {
     >
       <form onSubmit={submit} style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
         <input
+          ref={inputRef}
           className="ad-input" style={{ flex: 1, minWidth: 0 }} value={address} onChange={(e) => setAddress(e.target.value)}
           placeholder={tt('עיר ורחוב, למשל: דיזנגוף 50 תל אביב', 'City and street, e.g. Dizengoff 50 Tel Aviv')}
           aria-label={tt('כתובת הלקוח', 'Customer address')} maxLength={200} autoComplete="off"
         />
         <button type="submit" className="ad-tab on" disabled={!address.trim() || state?.loading}>{tt('בדיקה', 'Check')}</button>
+        {(address || state) && (
+          <button type="button" className="ad-tab" onClick={reset} aria-label={tt('איפוס חיפוש הכתובת', 'Reset address search')}>{tt('איפוס', 'Reset')}</button>
+        )}
       </form>
       {state?.loading && <div role="status" style={{ padding: '10px 0', textAlign: 'center' }}><Spinner /></div>}
       {state?.error && (
