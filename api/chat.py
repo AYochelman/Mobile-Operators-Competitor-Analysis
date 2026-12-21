@@ -60,7 +60,7 @@ def api_chat():
             # Global eSIM
             'tuki': 'Tuki', 'terminalesim': 'Terminal eSIM', 'gigsky': 'GigSky',
             'esimgenius': 'eSIM Genius', 'nisim': 'Nisim eSIM', 'esimax': 'eSIM Max',
-            'venterrasim': 'VenterraSIM', 'simzol': 'Simzol',
+            'venterrasim': 'VenterraSIM', 'simzol': 'Simzol', 'roamless': 'Roamless',
             'airalo': 'Airalo', 'airalo_local': 'Airalo', 'airalo_regional': 'Airalo',
             'pelephone_global': 'GlobalSIM', 'esimo': 'eSIMo', 'simtlv': 'SimTLV',
             'world8': '8 World', 'xphone_global': 'XPhone Global', 'saily': 'Saily',

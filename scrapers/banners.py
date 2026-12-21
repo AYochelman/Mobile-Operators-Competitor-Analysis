@@ -748,6 +748,7 @@ GLOBAL_BANNER_URLS = {
     "esimo":            "https://esimo.io",
     "terminalesim":     "https://terminalesim.com",
     "gigsky":           "https://www.gigsky.com",
+    "roamless":         "https://roamless.com",
     "pelephone_global": "https://www.pelephone.co.il/digitalsite/heb/abroad/global-sim/",
     "gomoworld":        "https://www.gomoworld.com",
     "holafly":          "https://esim.holafly.com",

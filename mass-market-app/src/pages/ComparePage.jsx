@@ -15,6 +15,7 @@ import {
   PELEPHONE_GLOBAL_COUNTRIES, ESIMO_COUNTRIES, WORLD8_WORLDWIDE, WORLD8_MAIN,
   XPHONE_EUROPE, XPHONE_WORLD, ORBIT_COUNTRIES, TRAVELSIM_GLOBAL, TRAVELSIM_USA, TRAVELSIM_ME,
   GIGSKY_GLOBAL, ESIMGENIUS_GLOBAL, ESIMAX_GLOBAL, VENTERRA_GLOBAL, SIMZOL_ALL_COUNTRIES,
+  ROAMLESS_GLOBAL,
   getCountriesForPlan
 } from '../data/globalCountries'
 import { GLOBAL_PROVIDERS_WITH_COLOR } from '../data/carrierLabels'
@@ -208,6 +209,7 @@ export default function ComparePage() {
     esimax: ESIMAX_GLOBAL,
     venterrasim: VENTERRA_GLOBAL,
     simzol: SIMZOL_ALL_COUNTRIES,
+    roamless: ROAMLESS_GLOBAL,
   }), [])
 
   // Build complete country → carriers mapping

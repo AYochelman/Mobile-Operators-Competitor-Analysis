@@ -83,6 +83,7 @@ export const GLOBAL_PROVIDERS_REGISTRY = [
   { id: 'maya',             label: 'Maya Mobile',  color: 'teal',    chartColor: '#0f766e', israeli: false },
   { id: 'nisim',            label: 'Nisim eSIM',   color: 'indigo',  chartColor: '#252551', israeli: true },
   { id: 'orbit',            label: 'Orbit',        color: 'indigo',  chartColor: '#6366f1', israeli: false },
+  { id: 'roamless',         label: 'Roamless',     color: 'purple',  chartColor: '#9f55f5', israeli: false },
   { id: 'saily',            label: 'Saily',        color: 'purple',  chartColor: '#7c3aed', israeli: false },
   { id: 'simtlv',           label: 'SimTLV',       color: 'red',     chartColor: '#ef4444', israeli: true },
   { id: 'sparks',           label: 'Sparks',       color: 'amber',   chartColor: '#f59e0b', israeli: false },

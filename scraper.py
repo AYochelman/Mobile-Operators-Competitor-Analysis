@@ -440,6 +440,7 @@ def scrape_all_global():
         ("scrape_besim_regions",        lambda: scrape_besim_regions(usd_rate=usd_rate)),
         ("scrape_seven_g_global",       lambda: scrape_seven_g_global(usd_rate=usd_rate)),
         ("scrape_bestconnect_global",   lambda: scrape_bestconnect_global(usd_rate=usd_rate)),
+        ("scrape_roamless_global",      lambda: scrape_roamless_global(usd_rate=usd_rate)),  # pure HTTP, one API call
     ]
 
     plans = []
@@ -903,6 +904,14 @@ from scrapers.venterrasim import (  # noqa: E402,F401
     VENTERRA_REGION_NAMES,
     _VENTERRA_SPEC_RE,
     scrape_venterrasim_global,
+)
+from scrapers.roamless import (  # noqa: E402,F401
+    ROAMLESS_API_URL,
+    ROAMLESS_CODE_TO_HEBREW,
+    ROAMLESS_REGIONS,
+    ROAMLESS_UNLIMITED_DAYS,
+    parse_roamless_catalog,
+    scrape_roamless_global,
 )
 from scrapers.bytesim import (  # noqa: E402,F401
     BYTESIM_HANDLE_TO_HEBREW,

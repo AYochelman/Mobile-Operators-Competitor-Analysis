@@ -46,6 +46,7 @@ _HISTORY_CARRIER_NAMES = {
     'esimax': 'eSIM Max',
     'venterrasim': 'VenterraSIM',
     'simzol': 'Simzol',
+    'roamless': 'Roamless',
     'airalo': 'Airalo',
     'pelephone_global': 'GlobalSIM',
     'esimo': 'eSIMo',

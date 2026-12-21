@@ -17,6 +17,7 @@ export const PROVIDER_LOGOS = {
   tuki:             '/logos/tuki-icon.png', // square icon (tuki.png is a wide wordmark)
   terminalesim:     '/logos/terminalesim.png',
   gigsky:           '/logos/gigsky.png', // square GS monogram icon
+  roamless:         '/logos/roamless.png', // square R monogram (roamless.com icon.svg)
   esimgenius:       '/logos/esimgenius.png',
   nisim:            '/logos/nisim.png',
   esimax:           '/logos/esimax.png', // square M monogram icon

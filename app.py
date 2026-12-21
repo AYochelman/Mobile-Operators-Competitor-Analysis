@@ -1251,6 +1251,7 @@ _GUEST_PROVIDER_META = {
     "tuki":             {"label": "Tuki",          "color": "#6c2bd9", "domain": "tuki-esim.co.il"},
     "terminalesim":     {"label": "Terminal eSIM", "color": "#1a73e8", "domain": "terminalesim.com"},
     "gigsky":           {"label": "GigSky",        "color": "#2b4c9b", "domain": "gigsky.com",       "url": "https://www.gigsky.com"},
+    "roamless":         {"label": "Roamless",      "color": "#9f55f5", "domain": "roamless.com",     "url": "https://roamless.com"},
     "airalo_regional":  {"label": "Airalo",        "color": "#ff5963", "domain": "airalo.com"},
     "pelephone_global": {"label": "GlobalSIM",     "color": "#e3001b", "domain": "pelephone.co.il", "url": "https://www.pelephone.co.il/digitalsite/heb/abroad/global-sim/"},
     "world8":           {"label": "8 World",       "color": "#00a3a3", "domain": "world8.co.il"},
