@@ -9,6 +9,9 @@ Monday this check:
   3. flags a plan whose catalog price (1-line price, plus intro / regular price
      when set) is NOT among them, with or without its AutoPay discount - the
      carrier probably changed it,
+     A plan whose page prints the 1-line price differently (e.g. Verizon shows
+     it after a $15/line switch promo: $30 instead of the catalog's $45) can
+     set `page_price` to that printed number; either one then counts as found,
   4. flags a plan not re-verified for STALE_DAYS days,
 
 and sends one Telegram summary. It changes nothing: the operator checks the
@@ -206,9 +209,16 @@ def check(plans=None, fetcher=None, today=None, state=None, pause=1.0,
         else:
             # catalog prices include AutoPay; many pages print the price before it
             ap = p.get("autopay_discount") if isinstance(p.get("autopay_discount"), (int, float)) else 0
-            res["missing"] = [f"{label} ${v:g}" for label, v in expected_prices(p).items()
-                              if not _matches(v, page["found"])
-                              and not (ap and label != "upfront total" and _matches(v + ap, page["found"]))]
+            pp = p.get("page_price") if isinstance(p.get("page_price"), (int, float)) else None
+            res["missing"] = []
+            for label, v in expected_prices(p).items():
+                accepted = [v] + ([round(float(pp), 2)] if pp is not None and label == "1-line price" else [])
+                if any(_matches(a, page["found"])
+                       or (ap and label != "upfront total" and _matches(a + ap, page["found"]))
+                       for a in accepted):
+                    continue
+                shown = f" (page price ${pp:g})" if len(accepted) > 1 else ""
+                res["missing"].append(f"{label} ${v:g}{shown}")
             if res["missing"]:
                 res["status"] = "mismatch"
         results.append(res)
