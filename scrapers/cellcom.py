@@ -51,6 +51,45 @@ def _cellcom_extract_terms_urls(data):
     return plan_urls
 
 
+def _cellcom_extract_promos(data):
+    """Episerver Packages JSON -> {plan_name: (intro period text, after-promo text)}.
+
+    An intro card shows its period under the price ('textBeforPriceRowTwo', e.g.
+    "לחודשיים הראשונים" / "לשנה הראשונה") and keeps the regular price only in the
+    CMS field 'routerText' ("ולאחר מכן 59.9 ₪ לחודש"), which the card never renders.
+    """
+    out = {}
+    content_areas = (data.get("mainContentArea") or {}).get("expandedValue") or []
+    for area in content_areas:
+        for tab in (area.get("tabs") or {}).get("expandedValue") or []:
+            for pkg in (tab.get("salePackages") or {}).get("expandedValue") or []:
+                title_html = ((pkg.get("title") or {}).get("value")
+                              or (pkg.get("packageTitle") or {}).get("value") or "")
+                name = re.sub(r"<[^>]+>", " ", title_html.split("<br")[0]).strip()
+                period = ((pkg.get("textBeforPriceRowTwo") or {}).get("value") or "").strip()
+                after = ((pkg.get("routerText") or {}).get("value") or "").strip()
+                if name and (period or after):
+                    out[name] = (period, after)
+    return out
+
+
+def _cellcom_apply_promo(plan, period, after):
+    """Intro card -> regular price + promo_price/promo_months (scrapers/promo_terms.py).
+
+    A period with no readable regular price keeps the card price and names the
+    period in the extras, so the condition is never lost."""
+    from scrapers import promo_terms
+    months = promo_terms.promo_months(period)
+    if not months:
+        return
+    regular = promo_terms.after_price(after)
+    if regular is not None and promo_terms.apply_promo(plan, plan["price"], months, regular):
+        return
+    logger.warning(f"scrape_cellcom: {plan['plan_name']}: intro period {period!r} "
+                   f"but no regular price ({after!r}), card price kept")
+    plan["extras"] = list(plan.get("extras") or []) + [f"המחיר {period.strip()}"]
+
+
 def _fetch_cellcom_terms_urls():
     """Fetch plan terms PDF URLs from Cellcom Episerver API (see _cellcom_extract_terms_urls)."""
     api_url = (
@@ -73,7 +112,7 @@ def scrape_cellcom(page):
     page.goto("https://cellcom.co.il/production/Private/Cellular/Packages/", timeout=30000, wait_until="networkidle")
     page.wait_for_timeout(4000)
     # Fetch terms URLs via in-page fetch() (CORS allowed — same parent domain)
-    cellcom_urls = {}
+    cellcom_urls, cellcom_promos = {}, {}
     try:
         raw = page.evaluate("""async () => {
             const r = await fetch(
@@ -83,7 +122,9 @@ def scrape_cellcom(page):
             );
             return r.text();
         }""")
-        cellcom_urls = _cellcom_extract_terms_urls(_json.loads(raw))
+        cms = _json.loads(raw)
+        cellcom_urls = _cellcom_extract_terms_urls(cms)
+        cellcom_promos = _cellcom_extract_promos(cms)
     except Exception as exc:
         logger.warning(f"scrape_cellcom: failed to fetch terms URLs: {exc}")
     plans = []
@@ -119,9 +160,18 @@ def scrape_cellcom(page):
                 minutes = core._parse_minutes(feat)
                 break
         if name and name != "לא ידוע":
-            plans.append({"carrier": "cellcom", "plan_name": name, "price": price,
-                          "data_gb": gb, "minutes": minutes, "extras": extras,
-                          "url": cellcom_urls.get(name)})
+            plan = {"carrier": "cellcom", "plan_name": name, "price": price,
+                    "data_gb": gb, "minutes": minutes, "extras": extras,
+                    "url": cellcom_urls.get(name)}
+            # Intro price: the period line under the price (DOM), the regular price
+            # from the CMS. The DOM line is the fallback when the CMS fetch failed.
+            period, after = cellcom_promos.get(name, ("", ""))
+            if not period and price_el:
+                lines = [l.strip() for l in price_el.inner_text().split("\n")[1:] if l.strip()]
+                period = next((l for l in lines if "ראשונ" in l or "למשך" in l), "")
+            if price is not None and period:
+                _cellcom_apply_promo(plan, period, after)
+            plans.append(plan)
     return plans
 
 
