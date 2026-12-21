@@ -8,6 +8,7 @@ everything defined here.
 import scraper as core  # noqa: E402  (the monolith; imported at its bottom)
 import re
 from html import unescape as _html_unescape  # aliased: locals named `html` shadow the module
+logger = core.logger
 
 
 _WECOM_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -141,6 +142,23 @@ def _wecom_card_extras(front_lines, skip_name=None, cap=8):
     return extras
 
 
+def _wecom_apply_promo(plan, front_lines):
+    """Intro price on a tier card -> promo_price / promo_months (2026-12-21).
+
+    The card reads "32 ₪ לחודש, בחודשיים הראשונים" + "מהחודש השלישי 35 ש"ח לחודש":
+    price becomes the regular 35, the 32 moves to promo_price for 2 months."""
+    from scrapers import promo_terms
+    period = next((l for l in front_lines if "לחודש" in l and ("ראשונ" in l or "למשך" in l)), "")
+    months = promo_terms.promo_months(period)
+    if not months:
+        return
+    regular = promo_terms.after_price("\n".join(front_lines))
+    if regular is not None and promo_terms.apply_promo(plan, plan["price"], months, regular):
+        return
+    logger.warning(f"scrape_wecom: {plan['plan_name']}: intro {period!r} but no regular price, card price kept")
+    plan["extras"] = list(plan["extras"]) + [f"המחיר {period.replace('לחודש,', '').strip()}"]
+
+
 def scrape_wecom(_page=None):
     """Scrape We-Com domestic plans (pure HTTP, 2026-07 tier-card design).
 
@@ -182,10 +200,12 @@ def scrape_wecom(_page=None):
         minutes_m = re.search(r'([\d,]+)\s*דקות', front_text)
         minutes = int(minutes_m.group(1).replace(',', '')) if minutes_m else None
 
-        plans.append({"carrier": "wecom", "plan_name": name, "price": price,
-                      "data_gb": gb, "minutes": minutes,
-                      "extras": _wecom_card_extras(front_lines, skip_name=name),
-                      "url": plan_url})
+        plan = {"carrier": "wecom", "plan_name": name, "price": price,
+                "data_gb": gb, "minutes": minutes,
+                "extras": _wecom_card_extras(front_lines, skip_name=name),
+                "url": plan_url}
+        _wecom_apply_promo(plan, front_lines)
+        plans.append(plan)
 
     seen_names, deduped = set(), []
     for p in plans:

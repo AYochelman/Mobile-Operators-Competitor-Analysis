@@ -11,6 +11,44 @@ import json as _json
 logger = core.logger
 
 
+def _partner_price_terms(plan, banner, card_text):
+    """Apply the condition printed under a Partner card's price (2026-12-21).
+
+    * "למנוי בצרוף 2 מנויים ומעלה" (Prince): the big price needs 2+ lines; the
+      card also prints "מנוי יחיד 39.9 ₪ לחודש". price = the single-line price,
+      the multi-line price moves into the extras.
+    * "למנוי למשך 3 חודשים" (Queen): an intro price; the card prints the regular
+      one as "49.9 לחודש למנוי מהחודש ה-4" -> promo_price / promo_months.
+    A condition whose other price cannot be read stays as an extra on the card
+    price, so it is never lost."""
+    from scrapers import promo_terms
+    price = plan.get("price")
+    if price is None:
+        return
+    extras = list(plan.get("extras") or [])
+    lines_m = re.search(r"בצ(?:י)?רוף\s*(\d+)\s*מנויים", banner or "")
+    if lines_m:
+        n = int(lines_m.group(1))
+        single = re.search(r"מנוי\s+יחיד\D{0,6}(\d+(?:\.\d+)?)", card_text or "")
+        if single and float(single.group(1)) > price:
+            plan["price"] = float(single.group(1))
+            extras.insert(0, f"{price:g} ₪ למנוי בצירוף {n} מנויים ומעלה")
+        else:
+            extras.insert(0, f"המחיר למנוי בצירוף {n} מנויים ומעלה")
+        plan["extras"] = extras
+        return
+    tail = (banner or "").split("לחודש", 1)[-1]
+    months = promo_terms.promo_months(tail)
+    if not months:
+        return
+    regular = promo_terms.after_price(card_text)
+    if regular is not None and promo_terms.apply_promo(plan, price, months, regular):
+        return
+    logger.warning(f"scrape_partner: {plan['plan_name']}: intro {tail.strip()!r} "
+                   "but no regular price on the card, card price kept")
+    plan["extras"] = [f"המחיר {' '.join(tail.split())}"] + extras
+
+
 def scrape_partner(page):
     page.goto("https://www.partner.co.il/n/cellularsale/lobby", timeout=30000, wait_until="networkidle")
     page.wait_for_selector(".plan-wrapper", timeout=15000)
@@ -94,8 +132,12 @@ def scrape_partner(page):
                     plan_url = url
                     break
         if name and name != "לא ידוע":
-            plans.append({"carrier": "partner", "plan_name": name, "price": price,
-                          "data_gb": gb, "minutes": None, "extras": extras, "url": plan_url})
+            plan = {"carrier": "partner", "plan_name": name, "price": price,
+                    "data_gb": gb, "minutes": None, "extras": extras, "url": plan_url}
+            banner_el = card.query_selector(".plan-banner")
+            _partner_price_terms(plan, banner_el.inner_text() if banner_el else "",
+                                 card.inner_text())
+            plans.append(plan)
     return plans
 
 
