@@ -1,8 +1,9 @@
 """Offline tests for the Pelephone and Neptucom domestic parsers (2026-12-21 fixes).
 
-Pelephone: a "shadow" card (צל) with the same headline as a live plan was stored as
-that plan's price, a card with no headline was dropped, and names were marketing
-taglines. Neptucom: a static list from April 2026 replaced by a page parser.
+Pelephone: two cards share the headline "תיעדוף בגלישה במצבי עומס" (2000GB at 59.90
+with roaming, 2000GB at 54.90 without - the latter behind the page's "show more"), so
+naming by headline made one overwrite the other; a card with no headline was dropped.
+Names now come from each card's more-info <h1>. Neptucom: a static list from April 2026 replaced by a page parser.
 """
 import scraper  # noqa: F401  (loads the monolith first, it imports the provider modules)
 from scrapers import neptucom as nep
@@ -11,12 +12,12 @@ from scrapers import pelephone as pele
 
 def _card(**kw):
     base = {"superlative": None, "gb": "400 GB", "price": "39.90", "inc": [],
-            "free_apps": None, "shadow": False, "title": None, "info": None, "pdf": None}
+            "free_apps": None, "title": None, "info": None, "pdf": None}
     base.update(kw)
     return base
 
 
-def test_pelephone_shadow_card_skipped_and_official_names():
+def test_pelephone_same_headline_cards_both_kept_with_official_names():
     cards = [
         _card(superlative="תיעדוף בגלישה במצבי עומס", gb="2000 GB", price="59.90",
               title="5G Max 2000GB NEXT Plus",
@@ -26,12 +27,14 @@ def test_pelephone_shadow_card_skipped_and_official_names():
         _card(gb="400 GB", price="39.90", title="400GB Next",
               inc=[["3500 דקות ו- SMS"], ["100 ₪ הנחה חד פעמית", 'ברכישת חבילת חו"ל']]),
         _card(superlative="תיעדוף בגלישה במצבי עומס", gb="2000 GB", price="54.90",
-              title="5G Max 2000GB NEXT", shadow=True),
+              title="5G Max 2000GB NEXT", inc=[["5000 דקות ו- SMS"], ["מחיר קבוע ל-3 שנים"]]),
     ]
     plans = pele._build_pelephone_plans(cards)
     assert [(p["plan_name"], p["price"], p["data_gb"]) for p in plans] == [
-        ("5G Max 2000GB NEXT Plus", 59.9, 2000), ("400GB Next", 39.9, 400)]
-    big, small = plans
+        ("5G Max 2000GB NEXT Plus", 59.9, 2000), ("400GB Next", 39.9, 400),
+        ("5G Max 2000GB NEXT", 54.9, 2000)]
+    big, small, no_roaming = plans
+    assert not any('חו"ל כלול' in e for e in no_roaming["extras"])
     assert big["minutes"] == 5000  # domestic minutes, never the roaming 40
     assert 'חו"ל כלול: 3GB גלישה בחו"ל, 40 דקות ו SMS' in big["extras"]
     assert big["extras"][-1] == "גלישה חופשית באפליקציות נבחרות"

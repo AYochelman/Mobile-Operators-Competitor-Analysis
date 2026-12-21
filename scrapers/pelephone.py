@@ -17,10 +17,13 @@ _PELE_MORE_INFO = "/ds/heb/packages/mobile-packages/join-pelephone-online/more-i
 # "עיקרי התוכנית" (e.g. "5G Max 2000GB NEXT Plus", "400GB Next"). The page text
 # starts with skip links and an inline <style> block, hence the cut at the last "}".
 _PELE_TITLE_RE = re.compile(r"([^{}]{2,90}?)\s*עיקרי התוכנית")
-# A "shadow" card (צל) sits in the same grid as the live ones, with the same headline
-# as a live plan but an older price; Pelephone marks it only in the card's analytics
-# label ('2000GB 5G MAX צל'). Found 2026-12-21: it was stored as the 2000GB price.
-_PELE_SHADOW_RE = re.compile(r"\sצל'")
+# The join page shows its first 3 cards and hides the rest until "show more" is
+# clicked (`$(".border_5").eq(3).hide()` ... `.show_more`), so cards 4+ ("5G Max
+# 2000GB NEXT" at 54.90 with no roaming, "5G Max 3000GB NEXT Plus") are display:none
+# on load but on sale - never filter by visibility. The 54.90 card shares its headline
+# with the 59.90 "NEXT Plus" plan (and its analytics label carries " צל"), which is
+# why plan names come from the more-info <h1>, not from the headline. Until
+# 2026-12-21 it was dropped as a "shadow" card by mistake.
 
 
 def _pele_clean_title(title):
@@ -74,14 +77,11 @@ def _pele_minutes(extras):
 def _build_pelephone_plans(cards):
     """Card dicts read from the page -> plan dicts. Pure, for tests.
 
-    Each card: {superlative, gb, price, inc: [[lines]], free_apps, shadow, info, pdf}."""
+    Each card: {superlative, gb, price, inc: [[lines]], free_apps, title, info, pdf}."""
     plans, seen = [], set()
     for c in cards:
         gb = core._parse_gb(c.get("gb") or "")
         price = core._parse_price(c.get("price") or "")
-        if c.get("shadow"):
-            logger.info(f"scrape_pelephone: skipped shadow card {c.get('gb')} @ {c.get('price')}")
-            continue
         if price is None or gb is None:
             continue
         name = (_pele_clean_title(c.get("title"))
@@ -142,8 +142,6 @@ def scrape_pelephone(page):
             }).catch(() => null)));
         return cards;
     }""", _PELE_MORE_INFO)
-    for c in cards:
-        c["shadow"] = bool(_PELE_SHADOW_RE.search(c.get("onclicks") or ""))
     return _build_pelephone_plans(cards)
 
 
